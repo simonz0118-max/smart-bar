@@ -76,6 +76,10 @@ def config_path() -> str:
     return os.path.join(home_dir(), "config.json")
 
 
+def operator_token_path() -> str:
+    return os.path.join(home_dir(), "operator.token")
+
+
 def tokens_path() -> str:
     return os.path.join(home_dir(), "tokens.json")
 
@@ -322,7 +326,7 @@ def write_operator_token_file(cfg: dict, tokens: dict) -> None:
     tok = tokens.get(op)
     if not tok:
         return
-    path = os.path.join(home_dir(), "operator.token")
+    path = operator_token_path()
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(tok + "\n")

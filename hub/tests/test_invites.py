@@ -167,6 +167,14 @@ class InviteTest(HubCase):
 
         self.assertEqual(self.api("POST", "/heartbeat", load_tokens()["handmade"], {})[0], 200)
 
+    def test_the_key_of_the_app_comes_back_when_its_file_is_lost(self):
+        from smartbar.config import operator_token_path
+
+        os.remove(operator_token_path())
+        self.assertEqual(self.api("GET", "/health")[0], 200)
+        with open(operator_token_path()) as f:
+            self.assertEqual(f.read().strip(), self.operator)
+
 
 @unittest.skipUnless(HAS_SHELL, "needs sh and curl")
 class JoinCommandTest(HubCase):

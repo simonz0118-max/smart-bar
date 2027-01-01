@@ -26,6 +26,7 @@ from .config import (
     load_tokens,
     new_token,
     normalize_participant,
+    operator_token_path,
     participant_map,
     public_url,
     save_config,
@@ -122,7 +123,7 @@ def log(*args: Any) -> None:
 
 def _files_stamp() -> tuple:
     out = []
-    for path in (config_path(), tokens_path(), invites_path()):
+    for path in (config_path(), tokens_path(), invites_path(), operator_token_path()):
         try:
             st = os.stat(path)
             out.append((st.st_mtime_ns, st.st_size))
