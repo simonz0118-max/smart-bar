@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "smartbar-hub"
+version = "1.0.0"
+description = "Local message hub for Smart Bar — any AI agent can send, receive, and show live status."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+authors = [{ name = "Smart Bar contributors" }]
+keywords = ["ai", "agents", "macos", "mcp", "messaging"]
+classifiers = [
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Operating System :: OS Independent",
+  "Topic :: Communications :: Chat",
+]
+dependencies = []
+
+[project.optional-dependencies]
+avatars = ["Pillow>=10"]
+dev = ["Pillow>=10"]
+
+[project.scripts]
+smartbar = "smartbar.cli:main"
+smartbar-hub = "smartbar.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/simonz0118-max/smart-bar"
+Documentation = "https://github.com/simonz0118-max/smart-bar#readme"
+Issues = "https://github.com/simonz0118-max/smart-bar/issues"
+
+[tool.setuptools.packages.find]
+include = ["smartbar*"]
+
+[tool.setuptools.package-data]
+smartbar = ["dashboard.html", "py.typed"]

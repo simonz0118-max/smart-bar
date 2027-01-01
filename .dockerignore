@@ -1,0 +1,10 @@
+.git
+.github
+bar
+docs
+sdk
+examples
+dist
+**/__pycache__
+**/*.pyc
+.smartbar

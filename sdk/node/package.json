@@ -1,0 +1,10 @@
+{
+  "name": "@smartbar/sdk",
+  "version": "1.0.0",
+  "description": "Smart Bar hub client for Node.js and TypeScript",
+  "type": "module",
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "license": "MIT",
+  "engines": { "node": ">=18" }
+}

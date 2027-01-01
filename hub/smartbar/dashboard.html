@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Smart Bar</title>
+  <style>
+    :root { color-scheme: dark; --bg:#0e1116; --card:#171c24; --line:#2a3340; --text:#e8edf4; --muted:#93a0b3; --accent:#3dd68c; --busy:#f0a14a; --off:#ef5b5b; }
+    * { box-sizing: border-box; }
+    body { margin:0; font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; background:var(--bg); color:var(--text); }
+    header { display:flex; justify-content:space-between; align-items:center; padding:18px 22px; border-bottom:1px solid var(--line); }
+    h1 { margin:0; font-size:18px; font-weight:650; }
+    .lang button { background:transparent; color:var(--muted); border:1px solid var(--line); border-radius:999px; padding:4px 10px; margin-left:6px; cursor:pointer; }
+    .lang button.on { color:var(--text); border-color:var(--accent); }
+    main { padding:18px 22px 40px; display:grid; gap:16px; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:12px; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; }
+    .row { display:flex; align-items:center; gap:10px; }
+    .av { width:40px; height:40px; border-radius:50%; background:#222; object-fit:cover; display:flex; align-items:center; justify-content:center; font-weight:700; }
+    .dot { width:8px; height:8px; border-radius:50%; display:inline-block; margin-right:6px; }
+    .muted { color:var(--muted); font-size:12px; }
+    table { width:100%; border-collapse:collapse; }
+    td, th { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+    th { color:var(--muted); font-weight:550; font-size:12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1 id="title">Smart Bar</h1>
+      <div class="muted" id="subtitle"></div>
+    </div>
+    <div class="lang">
+      <button data-lang="en">EN</button>
+      <button data-lang="zh">中文</button>
+      <button data-lang="fr">FR</button>
+    </div>
+  </header>
+  <main>
+    <section class="grid" id="agents"></section>
+    <section class="card">
+      <h2 id="recentTitle" style="margin:0 0 8px;font-size:15px"></h2>
+      <table>
+        <thead><tr><th id="thTime"></th><th id="thFrom"></th><th id="thTo"></th><th id="thText"></th></tr></thead>
+        <tbody id="feed"></tbody>
+      </table>
+    </section>
+  </main>
+  <script>
+    const I18N = {
+      en: { title:"Smart Bar", subtitle:"Live agent status", recent:"Recent messages", time:"Time", from:"From", to:"To", text:"Message", online:"Online", offline:"Offline", busy:"Busy", idle:"Idle", unread:"Unread", empty:"No messages yet" },
+      zh: { title:"Smart Bar", subtitle:"智能体实时状态", recent:"最近消息", time:"时间", from:"发送方", to:"接收方", text:"内容", online:"在线", offline:"离线", busy:"忙碌", idle:"空闲", unread:"未读", empty:"暂无消息" },
+      fr: { title:"Smart Bar", subtitle:"État des agents en direct", recent:"Messages récents", time:"Heure", from:"De", to:"À", text:"Message", online:"En ligne", offline:"Hors ligne", busy:"Occupé", idle:"Inactif", unread:"Non lus", empty:"Aucun message" }
+    };
+    function detect() {
+      const q = new URLSearchParams(location.search).get("lang");
+      if (q && I18N[q]) return q;
+      const saved = localStorage.getItem("smartbar.lang");
+      if (saved && I18N[saved]) return saved;
+      const n = (navigator.language || "en").toLowerCase();
+      if (n.startsWith("zh")) return "zh";
+      if (n.startsWith("fr")) return "fr";
+      return "en";
+    }
+    let lang = detect();
+    function t(k) { return I18N[lang][k] || I18N.en[k] || k; }
+    function applyLang() {
+      document.documentElement.lang = lang === "zh" ? "zh-Hans" : lang;
+      document.getElementById("title").textContent = t("title");
+      document.getElementById("subtitle").textContent = t("subtitle");
+      document.getElementById("recentTitle").textContent = t("recent");
+      document.getElementById("thTime").textContent = t("time");
+      document.getElementById("thFrom").textContent = t("from");
+      document.getElementById("thTo").textContent = t("to");
+      document.getElementById("thText").textContent = t("text");
+      document.querySelectorAll(".lang button").forEach(b => b.classList.toggle("on", b.dataset.lang === lang));
+    }
+    document.querySelectorAll(".lang button").forEach(b => b.onclick = () => { lang = b.dataset.lang; localStorage.setItem("smartbar.lang", lang); applyLang(); refresh(); });
+    async function api(path) {
+      const r = await fetch(path, { credentials: "same-origin" });
+      if (!r.ok) throw new Error("http " + r.status);
+      return r.json();
+    }
+    function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c])); }
+    async function refresh() {
+      applyLang();
+      try {
+        const st = await api("/status");
+        const box = document.getElementById("agents");
+        box.innerHTML = "";
+        const agents = st.agents || {};
+        Object.keys(agents).forEach(id => {
+          const a = agents[id];
+          if (a.role === "operator" && !a.show_on_bar) return;
+          const card = document.createElement("div");
+          card.className = "card";
+          const color = a.online ? "var(--accent)" : "var(--off)";
+          card.innerHTML = `<div class="row">
+            <div class="av" style="color:${esc(a.color||"#fff")}">${esc(a.glyph||id[0]||"?")}</div>
+            <div>
+              <div><strong>${esc(a.name||id)}</strong></div>
+              <div class="muted"><span class="dot" style="background:${color}"></span>${a.online?t("online"):t("offline")} · ${a.busy?t("busy"):t("idle")}</div>
+              <div class="muted">${t("unread")}: ${a.unread||0}</div>
+            </div>
+          </div>`;
+          box.appendChild(card);
+        });
+        const feed = await api("/api/feed?limit=40");
+        const tb = document.getElementById("feed");
+        const rows = feed.feed || [];
+        tb.innerHTML = rows.length ? rows.map(m => `<tr><td class="muted">${esc(m.ts||"")}</td><td>${esc(m.from)}</td><td>${esc(m.to)}</td><td>${esc(m.text)}</td></tr>`).join("") : `<tr><td colspan="4" class="muted">${t("empty")}</td></tr>`;
+      } catch (e) {
+        document.getElementById("subtitle").textContent = String(e);
+      }
+    }
+    applyLang();
+    refresh();
+    setInterval(refresh, 3000);
+  </script>
+</body>
+</html>

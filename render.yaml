@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: smartbar-hub
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: SMARTBAR_HOME
+        value: /data
+      - key: SMARTBAR_BIND
+        value: 0.0.0.0
+      - key: SMARTBAR_PORT
+        value: 8799
+      - key: SMARTBAR_ALLOW_PUBLIC_BIND
+        value: "1"
+    disk:
+      name: smartbar-data
+      mountPath: /data
+      sizeGB: 1

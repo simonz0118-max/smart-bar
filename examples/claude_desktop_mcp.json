@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "smartbar": {
+      "command": "python3",
+      "args": ["sdk/mcp/server.py"],
+      "env": {
+        "SMARTBAR_HUB_URL": "http://127.0.0.1:8799",
+        "SMARTBAR_TOKEN": "REPLACE_WITH_AGENT_TOKEN"
+      }
+    }
+  }
+}

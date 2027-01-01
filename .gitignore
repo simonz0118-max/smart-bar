@@ -1,0 +1,54 @@
+# Secrets and local runtime
+.env
+.env.*
+!.env.example
+*.token
+tokens.json
+secrets.json
+webhooks.json
+hub.db
+hub.db-*
+*.sqlite
+*.sqlite3
+
+# Smart Bar local state
+.smartbar/
+smartbar-data/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+
+# Node
+node_modules/
+sdk/node/dist/
+sdk/mcp/node_modules/
+
+# Swift / Xcode
+bar/.build/
+bar/.swiftpm/
+*.xcodeproj
+*.xcworkspace
+DerivedData/
+*.app
+*.dSYM
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editors
+.idea/
+.vscode/
+*.swp
+
+# Release artifacts
+release/
+*.zip
