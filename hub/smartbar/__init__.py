@@ -1,3 +1,3 @@
 """Smart Bar message hub."""
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"

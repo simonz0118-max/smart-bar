@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct Bot: Identifiable, Equatable {
@@ -10,6 +11,9 @@ struct Bot: Identifiable, Equatable {
     var detail: String
     var lastSeen: Date?
     var onBar: Bool
+    var hasKey: Bool
+    var signedOnly: Bool
+    var publicKey: String
 }
 
 enum HubPhase: Equatable {
@@ -172,7 +176,9 @@ final class AppModel: ObservableObject {
             return Bot(
                 id: p.id, name: p.name, color: p.color, glyph: BarConfig.shared.glyph(p.id),
                 online: a["online"] as? Bool ?? false, busy: a["busy"] as? Bool ?? false,
-                detail: a["detail"] as? String ?? "", lastSeen: (a["last_seen"] as? String).flatMap(parseISO), onBar: p.showOnBar
+                detail: a["detail"] as? String ?? "", lastSeen: (a["last_seen"] as? String).flatMap(parseISO), onBar: p.showOnBar,
+                hasKey: a["has_key"] as? Bool ?? false, signedOnly: a["signed_only"] as? Bool ?? false,
+                publicKey: a["public_key"] as? String ?? ""
             )
         }
         set(\.bots, now)
@@ -384,6 +390,26 @@ final class AppModel: ObservableObject {
 
     func setOnBar(_ bot: Bot, _ on: Bool) {
         change { _ = try await $0.send("POST", "/admin/participants", ["id": bot.id, "show_on_bar": on]) }
+    }
+
+    func setSignedOnly(_ bot: Bot, _ on: Bool) {
+        change { _ = try await $0.send("POST", "/admin/participants", ["id": bot.id, "signed_only": on]) }
+    }
+
+    func generateKey(_ bot: Bot) {
+        change {
+            let reply = try await $0.object("POST", "/admin/keys", ["id": bot.id])
+            if let pem = reply["public_key"] as? String, !pem.isEmpty {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(pem, forType: .string)
+            }
+        }
+    }
+
+    func copyPublicKey(_ bot: Bot) {
+        guard !bot.publicKey.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(bot.publicKey, forType: .string)
     }
 
     func remove(_ bot: Bot) {

@@ -31,6 +31,7 @@ from .config import (
 )
 from .i18n import pick_lang
 from .netutil import open_hub
+from . import sign as signing
 
 
 class CliError(Exception):
@@ -293,6 +294,87 @@ def cmd_heartbeat(args) -> int:
         time.sleep(interval)
 
 
+def cmd_keygen(args) -> int:
+    pid = (args.id or os.environ.get("SMARTBAR_ID") or "bot").strip().lower()
+    pair = signing.write_keypair(pid)
+    if args.register:
+        token = args.token or os.environ.get("SMARTBAR_TOKEN") or ""
+        if not token:
+            raise CliError("SMARTBAR_TOKEN is missing, so the public key was not registered.")
+        _call(_hub_url() + "/key", token, {"public_key": pair["public_pem"]})
+    if args.public:
+        print(pair["public_pem"], end="")
+    else:
+        print(f"private key: {pair['private_path']} (mode 0600, not printed)")
+        print(f"public key:  {pair['public_path']}")
+        print(pair["public_pem"], end="")
+    return 0
+
+
+def cmd_send(args) -> int:
+    token = args.token or os.environ.get("SMARTBAR_TOKEN") or ""
+    if not token:
+        raise CliError("missing token: pass --token or SMARTBAR_TOKEN")
+    text = args.text if args.text is not None else sys.stdin.read()
+    thread = args.thread or None
+    if args.sign:
+        sender = args.id or os.environ.get("SMARTBAR_ID") or ""
+        try:
+            key = signing.load_private_key(sender, args.key)
+        except signing.SignError as e:
+            raise CliError(str(e)) from e
+        if not sender:
+            # The signature label is cosmetic; the pinned key is what receivers check.
+            sender = "sender"
+        text = signing.sign_body(key, sender, thread, text)
+    body = {"to": args.to, "text": text}
+    if thread:
+        body["thread"] = thread
+    _print(_call(_hub_url() + "/send", token, body))
+    return 0
+
+
+def cmd_verify(args) -> int:
+    text = args.text if args.text is not None else sys.stdin.read()
+    key = args.key
+    if not key and args.id:
+        pub = signing.key_paths(args.id.strip().lower())[1]
+        if os.path.isfile(pub):
+            key = pub
+    if not key:
+        raise CliError("pass --key with the sender's public key")
+    store = None if args.no_replay else signing.NonceStore(args.nonce_store or None)
+    try:
+        result = signing.verify_text(
+            open(key, encoding="utf-8").read() if os.path.isfile(key) else key,
+            text,
+            args.thread or None,
+            max_age_s=args.max_age,
+            nonce_store=store,
+        )
+    except signing.SignError as e:
+        raise CliError(str(e)) from e
+    _print(result)
+    return 0
+
+
+def cmd_ack(args) -> int:
+    token = args.token or os.environ.get("SMARTBAR_TOKEN") or ""
+    if not token:
+        raise CliError("missing token: pass --token or SMARTBAR_TOKEN")
+    body: dict = {}
+    if args.stale:
+        body["stale"] = True
+    elif args.older_than is not None:
+        body["older_than"] = args.older_than
+    elif args.all:
+        body["all"] = True
+    else:
+        body["ids"] = args.ids
+    _print(_call(_hub_url() + "/ack", token, body))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="smartbar", description="Smart Bar hub CLI")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -355,6 +437,41 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("doctor", help="check local config, token permissions, and the hub")
     s.set_defaults(func=cmd_doctor)
+
+    s = sub.add_parser("keygen", help="make an Ed25519 signing key for a bot")
+    s.add_argument("--id", default="", help="bot id; keys are stored in ~/.smartbar/keys")
+    s.add_argument("--public", action="store_true", help="print only the public key")
+    s.add_argument("--register", action="store_true", help="pin the public key on the hub")
+    s.add_argument("--token", default="")
+    s.set_defaults(func=cmd_keygen)
+
+    s = sub.add_parser("send", help="send a message, optionally signed")
+    s.add_argument("--to", required=True)
+    s.add_argument("--text", default=None)
+    s.add_argument("--thread", default="")
+    s.add_argument("--sign", action="store_true")
+    s.add_argument("--id", default="", help="sender id, used in the signature label and default key path")
+    s.add_argument("--key", default="", help="private key path or PEM")
+    s.add_argument("--token", default="")
+    s.set_defaults(func=cmd_send)
+
+    s = sub.add_parser("verify", help="check a signed message")
+    s.add_argument("--key", default="", help="sender public key path, PEM, or base64")
+    s.add_argument("--id", default="", help="load the pinned public key for this sender id")
+    s.add_argument("--thread", default="")
+    s.add_argument("--text", default=None)
+    s.add_argument("--max-age", type=float, default=signing.DEFAULT_MAX_AGE_S)
+    s.add_argument("--nonce-store", default="")
+    s.add_argument("--no-replay", action="store_true", help="do not record or reject used nonces")
+    s.set_defaults(func=cmd_verify)
+
+    s = sub.add_parser("ack", help="mark messages read, including stale unread")
+    s.add_argument("--token", default="")
+    s.add_argument("--all", action="store_true")
+    s.add_argument("--stale", action="store_true", help="ack unread messages older than 30 minutes")
+    s.add_argument("--older-than", type=float, default=None)
+    s.add_argument("ids", nargs="*", type=int)
+    s.set_defaults(func=cmd_ack)
 
     s = sub.add_parser("heartbeat", help="keep a CLI agent visible as online/busy")
     s.add_argument("--id", required=True)

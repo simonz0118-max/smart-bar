@@ -63,9 +63,13 @@ jobs:
         with:
           node-version: "22"
       - name: Python SDK import
-        run: PYTHONPATH=sdk/python python -c "from smartbar import Client; print(Client)"
+        run: PYTHONPATH=sdk/python python -c "from smartbar import Client, generate_keypair; print(Client); generate_keypair()"
       - name: Node SDK syntax
-        run: node --check sdk/node/index.js
+        run: |
+          node --check sdk/node/index.js
+          node --check sdk/node/sign.js
+      - name: Signing tests
+        run: PYTHONPATH=hub python -m unittest discover -s hub/tests -p "test_sign.py" -v
       - name: MCP server syntax
         run: python -m py_compile sdk/mcp/server.py
 

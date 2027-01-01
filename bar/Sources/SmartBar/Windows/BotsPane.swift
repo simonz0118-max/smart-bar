@@ -110,7 +110,16 @@ private struct BotRow: View {
         HStack(spacing: 12) {
             BotFace(bot: bot)
             VStack(alignment: .leading, spacing: 2) {
-                Text(bot.name).fontWeight(.medium)
+                HStack(spacing: 6) {
+                    Text(bot.name).fontWeight(.medium)
+                    if bot.hasKey {
+                        Image(systemName: "checkmark.shield.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.green)
+                            .help(L("bots.key.badge"))
+                            .accessibilityLabel(L("bots.key.badge"))
+                    }
+                }
                 Text(state)
                     .font(.subheadline)
                     .foregroundStyle(bot.busy ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
@@ -123,6 +132,13 @@ private struct BotRow: View {
                 Button(L("bots.rename"), action: rename)
                 Toggle(L("bots.show"), isOn: Binding(get: { bot.onBar }, set: { model.setOnBar(bot, $0) }))
                 Button(L("bots.reconnect")) { model.sheet = .reconnect(bot) }
+                Divider()
+                if bot.hasKey {
+                    Button(L("bots.key.copy")) { model.copyPublicKey(bot) }
+                } else {
+                    Button(L("bots.key.generate")) { model.generateKey(bot) }
+                }
+                Toggle(L("bots.key.require"), isOn: Binding(get: { bot.signedOnly }, set: { model.setSignedOnly(bot, $0) }))
                 Divider()
                 Button(L("bots.remove"), role: .destructive, action: remove)
             } label: {

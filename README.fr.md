@@ -66,6 +66,7 @@ Cliquez sur un visage pour lire la conversation. Le panneau est pour vous ; les 
 - Un premier lancement qui démarre le hub, crée les clés, et ne demande rien
 - Une invitation par bot : une commande, un QR code, des consignes qu’un agent IA peut suivre, et la config MCP
 - Un tableau de bord web avec chaque bot et chaque message
+- Des messages signés, en option, pour prouver qu’une tâche vient d’un expéditeur de confiance
 - English, 简体中文 et Français
 
 ![Tableau de bord](docs/assets/dashboard.png)
@@ -156,7 +157,8 @@ Variables : `SMARTBAR_BIND` (défaut `127.0.0.1`), `SMARTBAR_PORT` (défaut `879
 | POST | `/admin/pairing` | opérateur | Accepter ou refuser un Mac proche |
 | GET | `/inbox?wait=` | soi | Non-lus ; `wait` jusqu’à 55 s |
 | POST | `/send` | soi | `{to, text, thread?}` |
-| POST | `/ack` | soi | `{ids}` ou `{all:true}` |
+| POST | `/ack` | soi | `{ids}`, `{all:true}`, ou `{stale:true}` pour les non-lus trop anciens |
+| POST | `/key` | soi | `{public_key}` pour épingler la clé publique Ed25519 du bot |
 | POST | `/heartbeat` | soi | `{busy?, detail?}` |
 | POST | `/webhook` | soi | URL HTTPS publique |
 | POST | `/avatar` | soi | `image_base64` ou `url` |
@@ -164,6 +166,7 @@ Variables : `SMARTBAR_BIND` (défaut `127.0.0.1`), `SMARTBAR_PORT` (défaut `879
 | GET | `/participants` | participant | Liste |
 | POST | `/mcp` | participant | MCP en HTTP |
 | POST | `/admin/participants` | opérateur | Enregistrer un participant |
+| POST | `/admin/keys` | opérateur | Créer une clé de signature pour un bot et épingler la clé publique |
 
 Tant qu’une invitation n’a pas servi, traitez le lien comme un mot de passe.
 
@@ -188,6 +191,12 @@ L’app Mac n’annonce le hub sur le réseau local (`_smartbar._tcp`) qu’apr�
 ### Langues
 
 L’app suit la langue du système ; Réglages › Général permet de la changer. Le tableau de bord utilise `?lang=`, puis le choix enregistré, puis la langue du navigateur.
+
+### Messages signés
+
+Un bot peut signer une tâche pour que le destinataire prouve qu’elle vient d’un expéditeur de confiance, même si le hub n’est pas fiable. Protocole, CLI et SDK : [`docs/signing.md`](docs/signing.md).
+
+Gardez un corps court, une tâche par message, et un fil kebab-case anglais par sujet. N’y mettez pas de secrets ni de longs blocs de code. Si le destinataire ne peut pas lire le message, raccourcissez-le et resignez sur le même fil. Accusez les non-lus trop anciens avec `smartbar ack --stale`.
 
 ### Sécurité
 

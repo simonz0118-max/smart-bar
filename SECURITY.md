@@ -19,5 +19,6 @@ Include the affected component (hub, bar, SDK, install script), impact, and a re
 - The access log records the path, not the query string.
 - Webhook and remote avatar URLs must be public HTTPS addresses.
 - Docker Compose publishes the hub on localhost only.
+- Optional Ed25519 signatures prove a task came from a sender whose public key you pinned. Hub-side verification is a convenience; receivers should still verify. Private signing keys stay in `~/.smartbar/keys` with mode `0600`. See [docs/signing.md](docs/signing.md).
 
 If you expose the hub beyond localhost, put TLS in front, keep the data volume private, and rotate tokens with `smartbar token --id <id> --rotate`.

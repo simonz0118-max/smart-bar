@@ -335,7 +335,18 @@ class HubHandler(BaseHTTPRequestHandler):
             return self._mcp_stream(user)
         if p == "/me":
             me = core.pmap()[user]
-            return self._send(200, {"id": user, "name": me["name"], "role": me["role"], "hub": core.hub_name()})
+            return self._send(
+                200,
+                {
+                    "id": user,
+                    "name": me["name"],
+                    "role": me["role"],
+                    "hub": core.hub_name(),
+                    "has_key": bool(me.get("public_key")),
+                    "signed_only": bool(me.get("signed_only")),
+                    "public_key": me.get("public_key") or "",
+                },
+            )
         if p == "/inbox":
             return self._inbox(user, qs)
         if p == "/participants":
@@ -489,13 +500,29 @@ class HubHandler(BaseHTTPRequestHandler):
             ids = body.get("ids")
             if ids is None and body.get("id") is not None:
                 ids = [body.get("id")]
-            return self._send(200, core.ack(user, "all" if ids == "all" or body.get("all") else ids))
+            older = body.get("older_than")
+            stale = body.get("stale") is True or older is not None
+            return self._send(
+                200,
+                core.ack(
+                    user,
+                    "all" if ids == "all" or body.get("all") else ids,
+                    stale=stale and older is None,
+                    older_than=None if older is None else float(older),
+                ),
+            )
         if p == "/heartbeat":
             return self._send(200, core.heartbeat(user, body))
         if p == "/avatar":
             return self._avatar(user, body)
         if p == "/webhook":
             return self._webhook(user, body)
+        if p == "/key":
+            key = str(body.get("public_key") or "").strip()
+            if not key:
+                raise Problem(400, "bad public key", "bad_public_key")
+            part = core.set_public_key(user, key)
+            return self._send(200, {"ok": True, "public_key": part.get("public_key"), "id": user})
         if p == "/invites" or p.startswith("/admin/"):
             self._need_operator(user)
         if p == "/invites":
@@ -508,6 +535,9 @@ class HubHandler(BaseHTTPRequestHandler):
             return self._send(200, out)
         if p == "/admin/settings":
             return self._settings(body)
+        if p == "/admin/keys":
+            pid = str(body.get("id") or "").strip().lower()
+            return self._send(200, core.generate_key(pid))
         if p == "/admin/pairing":
             return self._answer_pairing(body)
         raise Problem(404, "not found", "not_found")

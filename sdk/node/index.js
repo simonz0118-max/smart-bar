@@ -1,3 +1,7 @@
+import { generateKeypair, signBody, verifyText, NonceStore } from "./sign.js";
+
+export { generateKeypair, signBody, verifyText, NonceStore };
+
 export class SmartBarError extends Error {
   constructor(status, body) {
     super(`smartbar HTTP ${status}: ${typeof body === "string" ? body : JSON.stringify(body)}`);
@@ -7,11 +11,15 @@ export class SmartBarError extends Error {
 }
 
 export class Client {
-  constructor({ token, hubUrl, timeoutMs } = {}) {
+  constructor({ token, hubUrl, timeoutMs, signingKey, senderId, pinnedKeys, nonceStore } = {}) {
     if (!token) throw new Error("token is required");
     this.token = token;
     this.hubUrl = (hubUrl || process.env.SMARTBAR_HUB_URL || "http://127.0.0.1:8799").replace(/\/$/, "");
     this.timeoutMs = timeoutMs || 30000;
+    this.signingKey = signingKey || process.env.SMARTBAR_SIGNING_KEY || "";
+    this.senderId = senderId || process.env.SMARTBAR_ID || "";
+    this.pinnedKeys = pinnedKeys || {};
+    this.nonceStore = nonceStore ? new NonceStore(nonceStore) : new NonceStore();
   }
 
   async request(method, path, body, timeoutMs) {
@@ -38,7 +46,11 @@ export class Client {
     }
   }
 
-  send(to, text, thread) {
+  send(to, text, thread, sign = false) {
+    if (sign) {
+      if (!this.signingKey) throw new Error("signingKey is required to sign");
+      text = signBody(this.signingKey, this.senderId || "sender", thread, text);
+    }
     const payload = { to, text };
     if (thread) payload.thread = thread;
     return this.request("POST", "/send", payload);
@@ -52,7 +64,20 @@ export class Client {
 
   ack(ids) {
     if (ids === "all") return this.request("POST", "/ack", { all: true });
+    if (ids === "stale") return this.request("POST", "/ack", { stale: true });
+    if (ids && typeof ids === "object" && !Array.isArray(ids)) return this.request("POST", "/ack", ids);
     return this.request("POST", "/ack", { ids });
+  }
+
+  registerKey(publicKey) {
+    return this.request("POST", "/key", { public_key: publicKey });
+  }
+
+  verify(message, maxAgeS = 1800) {
+    const sender = message.from || "";
+    const key = this.pinnedKeys[sender];
+    if (!key) throw new Error("no pinned public key for " + sender);
+    return verifyText(key, message.text || "", message.thread, { maxAgeS, nonceStore: this.nonceStore });
   }
 
   heartbeat(busy = false, detail = "") {

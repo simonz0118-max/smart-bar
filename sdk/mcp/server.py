@@ -58,6 +58,7 @@ TOOLS = [
             "properties": {
                 "ids": {"type": "array", "items": {"type": "integer"}},
                 "all": {"type": "boolean"},
+                "stale": {"type": "boolean"},
             },
         },
     },
@@ -108,6 +109,8 @@ def call_tool(name: str, args: dict):
         q = ("?wait=" + urllib.parse.quote(str(wait))) if wait else ""
         return hub("GET", "/inbox" + q, timeout=max(30, wait + 5))
     if name == "smartbar_ack":
+        if args.get("stale"):
+            return hub("POST", "/ack", {"stale": True})
         if args.get("all"):
             return hub("POST", "/ack", {"all": True})
         return hub("POST", "/ack", {"ids": args.get("ids") or []})

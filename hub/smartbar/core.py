@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 from . import __version__
 from . import avatar as av
+from . import sign as signing
 from .config import (
     clean_name,
     config_path,
@@ -241,8 +242,18 @@ def save_participant(raw: dict) -> tuple[dict, bool]:
         current = load_config()
         pid = str(raw.get("id") or "").strip().lower()
         before = participant_map(current).get(pid) or {}
+        merged = {**before, **{k: v for k, v in raw.items() if v is not None}, "id": pid}
+        if "public_key" in raw:
+            key = str(raw.get("public_key") or "").strip()
+            if key:
+                try:
+                    merged["public_key"] = signing.public_pem(signing.parse_public_key(key))
+                except signing.SignError as e:
+                    raise Problem(400, "bad public key", "bad_public_key") from e
+            else:
+                merged.pop("public_key", None)
         try:
-            part = normalize_participant({**before, **{k: v for k, v in raw.items() if v is not None}, "id": pid})
+            part = normalize_participant(merged)
         except ValueError as e:
             raise Problem(400, str(e)) from e
         parts = list(current.get("participants") or [])
@@ -295,6 +306,28 @@ def remove_participant(pid: str) -> None:
     announce()
 
 
+def set_public_key(pid: str, key: str) -> dict:
+    part, _created = save_participant({"id": pid, "public_key": key})
+    return part
+
+
+def generate_key(pid: str) -> dict:
+    """Make a keypair for a bot, keep the private key on this computer, pin the public key."""
+    pid = (pid or "").strip().lower()
+    if pid not in pmap():
+        raise Problem(404, "unknown participant", "unknown_bot")
+    pair = signing.write_keypair(pid)
+    part = set_public_key(pid, pair["public_pem"])
+    return {
+        "ok": True,
+        "id": pid,
+        "public_key": pair["public_pem"],
+        "public_der": pair["public_der"],
+        "private_path": pair["private_path"],
+        "participant": part,
+    }
+
+
 def add_viewer(name: str) -> str:
     """Let another Mac watch this hub. Returns its token."""
     with _state_lock:
@@ -326,15 +359,20 @@ def open_db() -> None:
             CREATE TABLE IF NOT EXISTS messages(
               id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, sender TEXT, recipient TEXT,
               thread TEXT, text TEXT, read INTEGER DEFAULT 0, read_ts REAL,
-              delivered INTEGER DEFAULT 0);
+              delivered INTEGER DEFAULT 0, verified INTEGER);
             CREATE INDEX IF NOT EXISTS ix_rcpt ON messages(recipient, read);
             CREATE INDEX IF NOT EXISTS ix_sender_id ON messages(sender, id);
             CREATE INDEX IF NOT EXISTS ix_rcpt_id ON messages(recipient, id);
             CREATE INDEX IF NOT EXISTS ix_ts ON messages(ts);
             CREATE INDEX IF NOT EXISTS ix_unread ON messages(recipient) WHERE read=0;
             CREATE TABLE IF NOT EXISTS seen(name TEXT PRIMARY KEY, ts REAL);
+            CREATE TABLE IF NOT EXISTS nonces(
+              nonce TEXT PRIMARY KEY, sender TEXT, recipient TEXT, ts REAL);
             """
         )
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(messages)")}
+        if "verified" not in cols:
+            conn.execute("ALTER TABLE messages ADD COLUMN verified INTEGER")
         conn.commit()
         _db = conn
     with _seen_lock:
@@ -491,6 +529,8 @@ def roster() -> list[dict]:
             "glyph": x["glyph"],
             "show_on_bar": x["show_on_bar"],
             "online": is_online(x["id"], t),
+            "has_key": bool(x.get("public_key")),
+            "signed_only": bool(x.get("signed_only")),
         }
         for x in participants()
     ]
@@ -511,10 +551,68 @@ def find_recipient(raw: Any) -> Optional[str]:
     return None
 
 
+def sign_max_age() -> float:
+    try:
+        return float(cfg().get("sign_max_age_s") or signing.DEFAULT_MAX_AGE_S)
+    except Exception:
+        return float(signing.DEFAULT_MAX_AGE_S)
+
+
+def stale_unread_s() -> float:
+    try:
+        return float(cfg().get("stale_unread_s") or sign_max_age())
+    except Exception:
+        return sign_max_age()
+
+
+def _nonce_seen(nonce: str) -> bool:
+    rows = q("SELECT nonce FROM nonces WHERE nonce=?", (nonce,))
+    return bool(rows)
+
+
+def _remember_nonce(nonce: str, sender: str, recipient: str) -> None:
+    cutoff = now() - max(sign_max_age() * 2, 3600)
+    ex("DELETE FROM nonces WHERE ts < ?", (cutoff,))
+    ex("INSERT OR IGNORE INTO nonces(nonce, sender, recipient, ts) VALUES(?,?,?,?)", (nonce, sender, recipient, now()))
+
+
+def inspect_signature(sender: str, thread: Optional[str], text: str, recipient: str) -> Optional[bool]:
+    """Hub-side check. True if the signature matches the sender's pinned key.
+
+    Receivers should still verify themselves. None means the message is unsigned
+    or the sender has no registered key.
+    """
+    _body, block = signing.split_signed(text)
+    sender_key = (pmap().get(sender) or {}).get("public_key")
+    if not block:
+        return None
+    if not sender_key:
+        return False
+    if _nonce_seen(block["nonce"]):
+        return False
+    try:
+        signing.verify_text(sender_key, text, thread, max_age_s=sign_max_age())
+    except signing.SignError:
+        return False
+    _remember_nonce(block["nonce"], sender, recipient)
+    return True
+
+
 def unread(user: str) -> list[dict]:
-    rows = q("SELECT id, ts, sender, thread, text FROM messages WHERE recipient=? AND read=0 ORDER BY id", (user,))
+    rows = q(
+        "SELECT id, ts, sender, thread, text, verified FROM messages WHERE recipient=? AND read=0 ORDER BY id",
+        (user,),
+    )
     return [
-        {"id": r["id"], "from": r["sender"], "thread": r["thread"], "text": r["text"], "ts": iso(r["ts"])} for r in rows
+        {
+            "id": r["id"],
+            "from": r["sender"],
+            "thread": r["thread"],
+            "text": r["text"],
+            "ts": iso(r["ts"]),
+            "verified": None if r["verified"] is None else bool(r["verified"]),
+        }
+        for r in rows
     ]
 
 
@@ -539,17 +637,28 @@ def send(user: str, body: dict) -> dict:
     if to == user:
         raise Problem(400, "cannot send to self", "self_send")
     thread = str(thread)[:200] if thread else None
+    verified = inspect_signature(user, thread, text, to)
+    recipient = pmap().get(to) or {}
+    if recipient.get("signed_only") and verified is not True:
+        raise Problem(403, "signed messages only", "signed_only")
     mid = ex(
-        "INSERT INTO messages(ts, sender, recipient, thread, text) VALUES(?,?,?,?,?)",
-        (now(), user, to, thread, text),
+        "INSERT INTO messages(ts, sender, recipient, thread, text, verified) VALUES(?,?,?,?,?,?)",
+        (now(), user, to, thread, text, None if verified is None else int(verified)),
     )
     announce()
     reply = public_url(cfg()) or str(cfg().get("hub_url") or "")
     push_webhook(
         to,
-        {"from": user, "text": text, "thread": thread, "msg_id": mid, "reply_api": reply.rstrip("/") + "/send"},
+        {
+            "from": user,
+            "text": text,
+            "thread": thread,
+            "msg_id": mid,
+            "verified": verified,
+            "reply_api": reply.rstrip("/") + "/send",
+        },
     )
-    resp: dict = {"ok": True, "id": mid}
+    resp: dict = {"ok": True, "id": mid, "verified": verified}
     waiting = unread(user)
     if waiting:
         note_inbox_hit(user)
@@ -576,7 +685,19 @@ def wait_for_messages(user: str, wait: float, gone: Callable[[], bool] = lambda:
     return rows
 
 
-def ack(user: str, ids: Any) -> dict:
+def ack(user: str, ids: Any, stale: bool = False, older_than: Optional[float] = None) -> dict:
+    if stale or older_than is not None:
+        age = stale_unread_s() if older_than is None else max(0.0, float(older_than))
+        cutoff = now() - age
+        rows = q("SELECT id FROM messages WHERE recipient=? AND read=0 AND ts < ?", (user, cutoff))
+        ids = [r["id"] for r in rows]
+        if ids:
+            ex(
+                f"UPDATE messages SET read=1, read_ts=? WHERE recipient=? AND id IN ({','.join('?' * len(ids))})",
+                [now(), user] + ids,
+            )
+            announce()
+        return {"ok": True, "acked": len(ids), "stale": True}
     if ids == "all":
         ex("UPDATE messages SET read=1, read_ts=? WHERE recipient=? AND read=0", (now(), user))
         announce()
@@ -645,6 +766,9 @@ def feed(limit=200, a=None, b=None, before=None):
         args.append(before)
     where = (" WHERE " + " AND ".join(conds)) if conds else ""
     rows = q("SELECT * FROM messages" + where + " ORDER BY id DESC LIMIT ?", tuple(args) + (limit,))
+    for r in rows:
+        if "verified" not in r:
+            r["verified"] = None
     return [
         {
             "id": r["id"],
@@ -654,6 +778,7 @@ def feed(limit=200, a=None, b=None, before=None):
             "thread": r["thread"],
             "text": r["text"],
             "read": bool(r["read"]),
+            "verified": None if r["verified"] is None else bool(r["verified"]),
             "status": "read" if r["read"] else "delivered",
         }
         for r in rows
@@ -702,6 +827,9 @@ def status_obj(hub: Optional[dict] = None) -> dict:
             "avatar_v": av.avatar_version(pid),
             "busy": online and busy_of(pid, t),
             "detail": detail,
+            "has_key": bool(p.get("public_key")),
+            "signed_only": bool(p.get("signed_only")),
+            "public_key": p.get("public_key") or "",
         }
     recent = q("SELECT id, ts, sender, recipient, thread, text, read FROM messages ORDER BY id DESC LIMIT 8")
     active = [r for r in recent if t - r["ts"] < 15]

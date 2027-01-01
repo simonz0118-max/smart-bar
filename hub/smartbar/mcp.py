@@ -90,10 +90,14 @@ TOOLS = [
     {
         "name": "smartbar_ack",
         "title": "Mark as read",
-        "description": "Mark messages as read. Only needed after smartbar_inbox with keep_unread.",
+        "description": "Mark messages as read. Only needed after smartbar_inbox with keep_unread. Set stale to clear old unread messages that can block a filtered inbox.",
         "inputSchema": {
             "type": "object",
-            "properties": {"ids": {"type": "array", "items": {"type": "integer"}}, "all": {"type": "boolean"}},
+            "properties": {
+                "ids": {"type": "array", "items": {"type": "integer"}},
+                "all": {"type": "boolean"},
+                "stale": {"type": "boolean", "description": "Mark unread messages older than 30 minutes as read."},
+            },
         },
     },
 ]
@@ -120,6 +124,8 @@ def _call_tool(api: Api, name: str, args: dict) -> dict:
         ack = "0" if args.get("keep_unread") else "1"
         return api("GET", f"/inbox?wait={wait:g}&ack={ack}", None)
     if name == "smartbar_ack":
+        if args.get("stale"):
+            return api("POST", "/ack", {"stale": True})
         return api("POST", "/ack", {"all": True} if args.get("all") else {"ids": args.get("ids") or []})
     if name == "smartbar_status":
         body = {k: args[k] for k in ("busy", "detail") if args.get(k) is not None}

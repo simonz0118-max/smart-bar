@@ -180,6 +180,10 @@ let STRINGS: [String: Words] = [
                               "Il ne pourra plus envoyer ni lire de messages ici. Vous pourrez le rajouter à tout moment."),
     "bots.remove.confirm": Words("Remove", "移除", "Retirer"),
     "bots.actions": Words("Actions for %@", "%@ 的操作", "Actions pour %@"),
+    "bots.key.badge": Words("This bot has a signing key", "这个机器人有签名密钥", "Ce bot a une clé de signature"),
+    "bots.key.generate": Words("Generate Key and Copy Public Key", "生成密钥并复制公钥", "Créer une clé et copier la clé publique"),
+    "bots.key.copy": Words("Copy Public Key", "复制公钥", "Copier la clé publique"),
+    "bots.key.require": Words("Require signed messages", "只接受已签名的消息", "Exiger des messages signés"),
 
     // Add Bot
     "add.title": Words("Who is joining?", "谁要加入？", "Qui arrive ?"),

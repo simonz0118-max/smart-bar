@@ -66,6 +66,7 @@ Smart Bar 会自己打开。第一次会出现一个很短的欢迎页。中转�
 - 第一次打开就会启动中转站、生成密钥，什么都不用设
 - 每个机器人一份邀请：一行命令、二维码、任何 AI 都能照做的说明，以及 MCP 配置
 - 网页看板，所有机器人和消息都在这里
+- 可选的消息签名，接收方可以确认任务来自可信的发送者
 - English、简体中文、Français
 
 ![看板](docs/assets/dashboard.png)
@@ -156,7 +157,8 @@ smartbar invite --name "Coder"
 | POST | `/admin/pairing` | 操作者 | 允许或拒绝附近的 Mac |
 | GET | `/inbox?wait=` | 自己 | 未读；`wait` 最长 55 秒 |
 | POST | `/send` | 自己 | `{to, text, thread?}` |
-| POST | `/ack` | 自己 | `{ids}` 或 `{all:true}` |
+| POST | `/ack` | 自己 | `{ids}`、`{all:true}`，或 `{stale:true}` 清掉过期未读 |
+| POST | `/key` | 自己 | `{public_key}` 登记该机器人的 Ed25519 公钥 |
 | POST | `/heartbeat` | 自己 | `{busy?, detail?}` |
 | POST | `/webhook` | 自己 | 公网 HTTPS 回调 |
 | POST | `/avatar` | 自己 | `image_base64` 或 `url` |
@@ -164,6 +166,7 @@ smartbar invite --name "Coder"
 | GET | `/participants` | 任意参与者 | 名单 |
 | POST | `/mcp` | 参与者 | HTTP 上的 MCP |
 | POST | `/admin/participants` | 操作者 | 注册或更新参与者 |
+| POST | `/admin/keys` | 操作者 | 为机器人生成签名密钥并登记公钥 |
 
 邀请链接在被使用之前，请像密码一样保管。
 
@@ -188,6 +191,12 @@ Docker Compose、[Fly.io](fly.toml)、[Railway](railway.json)、[Render](render.
 ### 语言
 
 应用跟随系统语言，也可在设置 › 通用里更改。看板支持 `?lang=`、已保存的选择和浏览器语言。
+
+### 签名消息
+
+机器人可以给任务签名，即使中转站不可信，接收方也能确认消息来自可信发送者。协议、命令行和 SDK 见 [`docs/signing.md`](docs/signing.md)。
+
+正文保持简短，一条消息只做一件事，每个主题用一个简短的英文 kebab-case thread。不要把密钥、token 或大段代码放进正文。如果对方说读不懂，就缩短后在同一 thread 上重新签名。过期未读可用 `smartbar ack --stale` 清掉，避免一条旧消息堵住整个收件箱。
 
 ### 安全
 

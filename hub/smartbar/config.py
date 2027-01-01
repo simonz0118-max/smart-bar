@@ -100,6 +100,10 @@ def avatars_dir() -> str:
     return os.path.join(home_dir(), "avatars")
 
 
+def keys_dir() -> str:
+    return os.path.join(home_dir(), "keys")
+
+
 def public_url_path() -> str:
     return os.path.join(home_dir(), "public_url.txt")
 
@@ -116,6 +120,11 @@ def ensure_home() -> str:
     path = home_dir()
     os.makedirs(path, exist_ok=True)
     os.makedirs(avatars_dir(), exist_ok=True)
+    os.makedirs(keys_dir(), exist_ok=True)
+    try:
+        os.chmod(keys_dir(), 0o700)
+    except OSError:
+        pass
     try:
         os.chmod(path, 0o700)
     except OSError:
@@ -154,6 +163,8 @@ def default_config(demo: bool = False) -> dict:
         "public_url": os.environ.get("SMARTBAR_PUBLIC_URL", ""),
         "timezone": os.environ.get("SMARTBAR_TZ", "UTC"),
         "online_timeout_s": 90,
+        "sign_max_age_s": 1800,
+        "stale_unread_s": 1800,
         "operator_id": "operator",
         "hub_name": "",
         "participants": participants,
@@ -234,7 +245,11 @@ def normalize_participant(raw: dict) -> dict:
         "show_on_bar": bool(raw.get("show_on_bar", role != "operator")),
         "busy_style": busy,
         "always_online": bool(raw.get("always_online", role == "operator")),
+        "signed_only": bool(raw.get("signed_only")),
     }
+    key = str(raw.get("public_key") or "").strip()
+    if key:
+        out["public_key"] = key
     # Another Mac that was allowed to watch this hub. It is not a bot, so bots never see it.
     if raw.get("viewer"):
         out["viewer"] = True
@@ -313,6 +328,8 @@ def write_bar_config(cfg: dict) -> None:
                 "glyph": p["glyph"],
                 "show_on_bar": p["show_on_bar"],
                 "busy_style": p["busy_style"],
+                "has_key": bool(p.get("public_key")),
+                "signed_only": bool(p.get("signed_only")),
             }
             for p in cfg.get("participants") or []
             if not p.get("viewer")

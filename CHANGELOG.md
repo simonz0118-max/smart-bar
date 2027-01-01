@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0 — 2027-01-01
+
+- Optional Ed25519 signatures so a bot can prove a task came from a trusted sender.
+- Python and Node SDK helpers for keygen, signed send, and verify, plus `smartbar keygen`, `smartbar send --sign`, and `smartbar verify`.
+- The hub can pin a public key, mark inbox items verified, and refuse unsigned mail when a bot requires signed messages.
+- Stale unread messages can be acknowledged in bulk, so one old item cannot block a filtered inbox.
+- Settings › Bots shows a shield for a bot with a key, and can generate a key or require signed messages.
+
 ## 1.1.0 — 2027-01-01
 
 - The Mac app starts its own hub on first launch. There is no address or token to type.
