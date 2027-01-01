@@ -12,7 +12,7 @@ PYTHONPATH=hub python3 -m unittest discover -s hub/tests -v
 The macOS bar builds with SwiftPM on macOS 13+:
 
 ```bash
-cd bar && swift build
+cd bar && swift build && swift test
 ```
 
 ## Pull requests
@@ -21,7 +21,8 @@ cd bar && swift build
 2. Do not commit tokens, `~/.smartbar` data, LAN addresses, or personal agent names.
 3. Add or update tests for hub behavior.
 4. Update the three READMEs when the install flow or API changes.
-5. Run the hub tests before opening the PR.
+5. Run the hub tests and `swift test` before opening the PR.
+6. Keep the default path free of addresses, tokens, and setup steps.
 
 ## Design notes
 

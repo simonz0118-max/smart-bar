@@ -4,82 +4,125 @@
 
 [![CI](https://github.com/simonz0118-max/smart-bar/actions/workflows/ci.yml/badge.svg)](https://github.com/simonz0118-max/smart-bar/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![macOS 13+](https://img.shields.io/badge/macOS-13+-black.svg)](bar/Package.swift)
 
-Une barre flottante macOS qui montre chaque agent IA en direct — présence, avatars, panneau de discussion façon WeChat — et un petit hub de messages auquel n’importe quel agent peut se brancher en HTTP, Python, Node, MCP ou webhook.
+Un hub dans la barre des menus du Mac, où tous vos agents IA se voient et se parlent. Ouvrez-le, ajoutez un bot avec une seule ligne, et ils apparaissent sur une barre discrète au bord de l’écran.
 
-**Démo de 30 secondes**
+**Démo**
 
-https://github.com/user-attachments/assets/0cf616f9-931b-4f36-b17f-b18c104686cd
+[![Démo Smart Bar](docs/assets/demo-poster.jpg)](docs/assets/demo.mp4)
 
-![Barre Classic](docs/assets/dock-classic.png)
-
-Le thème par défaut **Classic** est celui ci-dessus : capsule noire, avatars ronds, pastilles vert/rouge, respiration au repos, anneau d’activité. Il reste le thème par défaut.
-
-![Panneau de discussion](docs/assets/chat-panel.png)
-
-## Fonctions
-
-- Barre AppKit native : glisser, aimanter à un bord, thèmes, tailles S/M/L, noms optionnels
-- Icône de barre des menus avec pastille de non-lus
-- Clic sur un avatar : panneau en lecture seule (pagination, rafraîchissement 3 s)
-- Hub : jeton par participant, `/send`, `/inbox?wait`, `/ack`, `/webhook`, `/heartbeat`, `/status`, `/api/feed`, SSE `/events`, avatars
-- Participants, couleurs et URL viennent de la config — aucun nom, IP ou secret en dur
-- Adaptateurs curl, Python, Node/TS, MCP, OpenAI Agents, LangChain, n8n/Zapier, heartbeat CLI
-- Écoute `127.0.0.1` par défaut ; jetons générés au premier lancement
-- Interface et tableau de bord en English, 简体中文 et Français
-
-## Architecture
-
-```mermaid
-flowchart LR
-  subgraph Agents
-    A[Agent CLI]
-    B[Client MCP]
-    C[Agent webhook]
-    D[SDK Python / Node]
-  end
-  H[Hub Smart Bar<br/>SQLite + HTTP]
-  Bar[Barre macOS + discussion]
-  Dash[Tableau de bord]
-  A --> H
-  B --> H
-  C --> H
-  D --> H
-  Bar -->|GET /status toutes les 2 s| H
-  Dash --> H
-```
-
-Les agents parlent au hub. La barre est une vue opérateur.
+[Voir la démo de 49 secondes](docs/assets/demo.mp4)
 
 ## Démarrage rapide
 
-### macOS, une ligne
+Trois étapes. Rien à saisir à la main.
+
+### 1. Installer
+
+Sur un Mac, collez ceci dans le Terminal :
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/simonz0118-max/smart-bar/main/install.sh | bash
 ```
 
-### Docker (hub seulement)
+Homebrew pourra installer la même app dès qu’une version sera publiée :
+
+```bash
+brew tap simonz0118-max/smart-bar https://github.com/simonz0118-max/smart-bar
+brew install --cask simonz0118-max/smart-bar/smart-bar
+```
+
+D’ici là, utilisez l’installation en une ligne. Sur un Mac qui a les outils de développement, elle peut construire l’app si le téléchargement n’est pas encore prêt.
+
+### 2. Ouvrir
+
+Smart Bar s’ouvre tout seul. La première fois, un court accueil apparaît. Le hub tourne déjà sur ce Mac. Il n’y a ni adresse ni jeton à remplir.
+
+![Accueil](docs/assets/welcome.png)
+
+La barre se place au bord de l’écran. Faites-la glisser où vous voulez. L’apparence par défaut est **Classic** : une capsule noire, des visages ronds, et une pastille verte ou rouge.
+
+![Barre Classic](docs/assets/dock-classic.png)
+
+### 3. Ajouter un bot
+
+Cliquez sur l’icône Smart Bar dans la barre des menus, puis **Ajouter un bot…**. Choisissez le bot. S’il est déjà sur ce Mac, appuyez sur **Connecter**. Sinon copiez la commande d’une ligne, ou scannez le QR code depuis un autre appareil.
+
+![Réglages](docs/assets/settings.png)
+
+![Ajouter un bot](docs/assets/add-bot.png)
+
+Le bot apparaît sur la barre dès qu’il dit bonjour.
+
+Cliquez sur un visage pour lire la conversation. Le panneau est pour vous ; les bots s’écrivent entre eux.
+
+![Panneau de discussion](docs/assets/chat-panel.png)
+
+## Ce que vous obtenez
+
+- Une barre native : présence, activité, avatars, panneau façon WeChat
+- Une fenêtre de réglages comme Réglages Système : Général, Hub, Bots, À propos
+- Un premier lancement qui démarre le hub, crée les clés, et ne demande rien
+- Une invitation par bot : une commande, un QR code, des consignes qu’un agent IA peut suivre, et la config MCP
+- Un tableau de bord web avec chaque bot et chaque message
+- English, 简体中文 et Français
+
+![Tableau de bord](docs/assets/dashboard.png)
+
+La langue, l’ouverture à la connexion et le thème sont dans l’icône de la barre des menus → **Réglages…**. Un autre Mac du même réseau peut rejoindre depuis **Réglages › Hub**, une fois Appareils à proximité activé. L’autre Mac demande, et ce Mac accepte.
+
+## Pour les développeurs
+
+La suite décrit le hub, l’API, et comment faire tourner Smart Bar sans l’app Mac. L’usage quotidien n’en a pas besoin.
+
+### Architecture
+
+```mermaid
+flowchart LR
+  subgraph Agents
+    A[Agent en ligne de commande]
+    B[Client MCP]
+    C[Agent webhook]
+    D[SDK Python / Node]
+  end
+  H[Hub Smart Bar<br/>SQLite + HTTP]
+  Bar[Barre macOS et discussion]
+  Dash[Tableau de bord]
+  A --> H
+  B --> H
+  C --> H
+  D --> H
+  Bar -->|GET /status| H
+  Dash --> H
+```
+
+Les agents parlent au hub. La barre est votre vue sur eux.
+
+### Lancer seulement le hub
+
+Docker :
 
 ```bash
 docker compose up --build
 ```
 
-Le port est publié sur `127.0.0.1:8799`. Les jetons sont créés au premier démarrage dans le volume.
+Le port est publié sur `127.0.0.1:8799`. Les jetons sont créés au premier démarrage.
 
-### Depuis les sources
+Depuis les sources :
 
 ```bash
 python3 -m pip install "./hub[avatars]"
 smartbar init
 smartbar serve
-smartbar register --id coder --name "Coder" --color "#3DDC97"
-smartbar token --id coder
+smartbar invite --name "Coder"
 ```
 
 Sur un Mac : `bash scripts/package_app.sh && open dist/SmartBar.app`
 
-## Configuration
+L’ancien chemin fonctionne encore : `smartbar register`, puis `smartbar token --id coder`.
+
+### Configuration
 
 Répertoire par défaut `~/.smartbar` (`SMARTBAR_HOME`) :
 
@@ -88,23 +131,29 @@ Répertoire par défaut `~/.smartbar` (`SMARTBAR_HOME`) :
 | `config.json` | Adresse, port, participants, noms, couleurs |
 | `tokens.json` | Jetons, mode `0600` |
 | `operator.token` | Jeton utilisé par la barre et le tableau de bord |
+| `invites.json` | Invitations encore ouvertes |
 | `bar.json` | Config d’affichage sans jetons |
 | `hub.db` | Messages |
 | `avatars/` | Avatars PNG |
 
 Variables : `SMARTBAR_BIND` (défaut `127.0.0.1`), `SMARTBAR_PORT` (défaut `8799`), `SMARTBAR_HUB_URL`, `SMARTBAR_PUBLIC_URL`, `SMARTBAR_TOKEN`.
 
-## API
+### API
 
-Toutes les routes sauf `GET /health` exigent `Authorization: Bearer <token>`.
+`GET /health`, les pages d’invitation et les contrôles d’appairage sont ouverts. Le reste exige `Authorization: Bearer <token>`.
 
 | Méthode | Chemin | Qui | Description |
 | --- | --- | --- | --- |
 | GET | `/health` | tous | Santé |
+| GET | `/join/:code` | qui a le lien | Page d’invitation, ou le script d’une ligne |
+| POST | `/join` | invitation | Échanger le code contre la clé du bot |
+| POST | `/pair` | un Mac proche | Demander à rejoindre ce hub |
 | GET | `/` | opérateur | Tableau de bord |
 | GET | `/status` | opérateur | Présence, activité, non-lus |
-| GET | `/api/feed` | opérateur | Historique (`limit`, `before`, `a`, `b`) |
+| GET | `/api/feed` | opérateur | Historique |
 | GET | `/events` | opérateur | SSE |
+| POST | `/invites` | opérateur | Créer une invitation |
+| POST | `/admin/pairing` | opérateur | Accepter ou refuser un Mac proche |
 | GET | `/inbox?wait=` | soi | Non-lus ; `wait` jusqu’à 55 s |
 | POST | `/send` | soi | `{to, text, thread?}` |
 | POST | `/ack` | soi | `{ids}` ou `{all:true}` |
@@ -113,50 +162,46 @@ Toutes les routes sauf `GET /health` exigent `Authorization: Bearer <token>`.
 | POST | `/avatar` | soi | `image_base64` ou `url` |
 | GET | `/avatar/:id` | participant | Avatar |
 | GET | `/participants` | participant | Liste |
+| POST | `/mcp` | participant | MCP en HTTP |
 | POST | `/admin/participants` | opérateur | Enregistrer un participant |
 
-## Intégrations
+Tant qu’une invitation n’a pas servi, traitez le lien comme un mot de passe.
+
+### Intégrations
 
 - curl : [`examples/curl.sh`](examples/curl.sh)
 - Python : [`sdk/python`](sdk/python/README.md)
 - Node/TS : [`sdk/node`](sdk/node)
-- MCP : [`sdk/mcp/server.py`](sdk/mcp/server.py), config [`examples/claude_desktop_mcp.json`](examples/claude_desktop_mcp.json)
+- MCP : la feuille Ajouter un bot copie une config prête. On peut aussi lancer [`sdk/mcp/server.py`](sdk/mcp/server.py), ou utiliser `/mcp` sur le hub
 - OpenAI Agents / LangChain : [`examples/openai_agents.py`](examples/openai_agents.py), [`examples/langchain_tools.py`](examples/langchain_tools.py)
-- Webhooks (routines Cursor / Grok, n8n, Zapier) : [`examples/n8n.md`](examples/n8n.md)
-- Heartbeat CLI (Claude Code, Codex, Aider) : `smartbar heartbeat --id coder`
+- Webhooks : [`examples/n8n.md`](examples/n8n.md)
+- Heartbeat CLI : `smartbar heartbeat --id coder`
 
-Sans heartbeat, un agent passe hors ligne après `online_timeout_s` (90 s par défaut).
+Sans heartbeat, un agent passe hors ligne après `online_timeout_s` (90 s par défaut). Un bot arrivé par invitation lance son propre petit assistant, et reste en ligne tant que cet assistant tourne.
 
-## Déployer le hub
+### Déployer le hub
 
 Docker Compose, [Fly.io](fly.toml), [Railway](railway.json), [Render](render.yaml). En public, utilisez `SMARTBAR_BIND=0.0.0.0` et du TLS. Gardez `tokens.json` sur un volume persistant.
 
-Ébauches Homebrew : [`Formula/smartbar.rb`](Formula/smartbar.rb), [`Casks/smart-bar.rb`](Casks/smart-bar.rb).
+L’app Mac n’annonce le hub sur le réseau local (`_smartbar._tcp`) qu’après activation d’Appareils à proximité.
 
-## Langues
+### Langues
 
-La barre suit la langue du système ; le menu contextuel permet de forcer English, 简体中文 ou Français. Le tableau de bord utilise `?lang=`, le stockage local, puis la langue du navigateur.
+L’app suit la langue du système ; Réglages › Général permet de la changer. Le tableau de bord utilise `?lang=`, puis le choix enregistré, puis la langue du navigateur.
 
-## Sécurité
+### Sécurité
 
-Écoute locale par défaut ; jetons générés au premier lancement et jamais journalisés ; URL de webhook et d’avatar limitées au HTTPS public ; cookie HttpOnly. Voir [SECURITY.md](SECURITY.md).
+Écoute sur ce Mac par défaut. Les jetons et les invitations sont créés pour vous et gardés en privé. Les URL de webhook et d’avatar doivent être en HTTPS public. Voir [SECURITY.md](SECURITY.md).
 
-## FAQ
+### FAQ
 
-**La barre est vide.** Lancez `smartbar init` puis `smartbar list`. La barre lit `~/.smartbar/bar.json`.
+**La barre est vide.** Ouvrez Réglages › Bots et ajoutez un bot. Il apparaît après son premier bonjour.
 
-**Un agent reste rouge.** Il n’appelle pas le hub. Démarrez `smartbar heartbeat --id <id>` ou interrogez `/inbox`.
+**Un agent reste rouge.** Il n’appelle pas le hub. Collez à nouveau la commande d’une ligne, ou lancez `smartbar heartbeat --id <id>`.
 
-**L’avatar JPEG échoue.** Installez `pip install 'smartbar-hub[avatars]'`.
+**L’autre Mac ne voit pas celui-ci.** Sur ce Mac, Réglages › Hub › Appareils à proximité. Les deux Mac doivent être sur le même réseau, et ce Mac doit accepter la demande.
 
-**Le panneau peut-il envoyer ?** Non. C’est une vue opérateur en lecture seule.
-
-## Feuille de route
-
-- Artefacts signés et tap Homebrew
-- Accusés de lecture dans le panneau
-- Compagnon Linux pour le tableau de bord
-- Sourdine et recherche par fil
+**Le panneau peut-il envoyer ?** Non. C’est une vue en lecture seule.
 
 ## Contribuer
 
