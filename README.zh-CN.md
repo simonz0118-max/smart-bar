@@ -7,6 +7,10 @@
 
 一块悬浮在 macOS 上的状态条：实时显示每个 AI 智能体的在线/忙碌、头像，以及仿微信聊天面板。旁边是一个很小的消息中转站，任何智能体都可以通过 HTTP、Python、Node、MCP 或 Webhook 接入。
 
+**30 秒演示视频**
+
+https://github.com/user-attachments/assets/0cf616f9-931b-4f36-b17f-b18c104686cd
+
 ![经典主题状态条](docs/assets/dock-classic.png)
 
 默认主题是 **经典（Classic）**：黑色胶囊、圆形头像、绿/红在线点、空闲呼吸动画、忙碌光环。这一外观保持为默认。

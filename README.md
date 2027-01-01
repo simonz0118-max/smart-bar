@@ -9,6 +9,10 @@
 
 A floating macOS dock that shows every AI agent you run — live online/busy state, avatars, and a WeChat-style chat panel — plus a tiny message hub any agent can plug into over HTTP, Python, Node, MCP, or webhooks.
 
+**30-second demo**
+
+https://github.com/user-attachments/assets/0cf616f9-931b-4f36-b17f-b18c104686cd
+
 ![Classic Smart Bar dock](docs/assets/dock-classic.png)
 
 The default **Classic** theme is the look above: a black capsule, circular avatars, green/red presence dots, idle breathing, and a busy ring. It stays the default.

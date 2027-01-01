@@ -7,6 +7,10 @@
 
 Une barre flottante macOS qui montre chaque agent IA en direct — présence, avatars, panneau de discussion façon WeChat — et un petit hub de messages auquel n’importe quel agent peut se brancher en HTTP, Python, Node, MCP ou webhook.
 
+**Démo de 30 secondes**
+
+https://github.com/user-attachments/assets/0cf616f9-931b-4f36-b17f-b18c104686cd
+
 ![Barre Classic](docs/assets/dock-classic.png)
 
 Le thème par défaut **Classic** est celui ci-dessus : capsule noire, avatars ronds, pastilles vert/rouge, respiration au repos, anneau d’activité. Il reste le thème par défaut.
