@@ -5,8 +5,8 @@
 class Smartbar < Formula
   desc "Message hub and CLI for the Smart Bar agent dock"
   homepage "https://github.com/simonz0118-max/smart-bar"
-  url "https://github.com/simonz0118-max/smart-bar/archive/refs/tags/v1.0.0.tar.gz"
-  sha256 "0000000000000000000000000000000000000000000000000000000000000000"
+  url "https://github.com/simonz0118-max/smart-bar/archive/refs/tags/v1.1.0.tar.gz"
+  sha256 "cb85c3ca6ee80d295a22b8765052a0763c369217f7cef552f483899617b4498a"
   license "MIT"
 
   depends_on "python@3.12"
