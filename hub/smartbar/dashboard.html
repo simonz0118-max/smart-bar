@@ -1,121 +1,194 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Smart Bar</title>
-  <style>
-    :root { color-scheme: dark; --bg:#0e1116; --card:#171c24; --line:#2a3340; --text:#e8edf4; --muted:#93a0b3; --accent:#3dd68c; --busy:#f0a14a; --off:#ef5b5b; }
-    * { box-sizing: border-box; }
-    body { margin:0; font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; background:var(--bg); color:var(--text); }
-    header { display:flex; justify-content:space-between; align-items:center; padding:18px 22px; border-bottom:1px solid var(--line); }
-    h1 { margin:0; font-size:18px; font-weight:650; }
-    .lang button { background:transparent; color:var(--muted); border:1px solid var(--line); border-radius:999px; padding:4px 10px; margin-left:6px; cursor:pointer; }
-    .lang button.on { color:var(--text); border-color:var(--accent); }
-    main { padding:18px 22px 40px; display:grid; gap:16px; }
-    .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:12px; }
-    .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; }
-    .row { display:flex; align-items:center; gap:10px; }
-    .av { width:40px; height:40px; border-radius:50%; background:#222; object-fit:cover; display:flex; align-items:center; justify-content:center; font-weight:700; }
-    .dot { width:8px; height:8px; border-radius:50%; display:inline-block; margin-right:6px; }
-    .muted { color:var(--muted); font-size:12px; }
-    table { width:100%; border-collapse:collapse; }
-    td, th { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
-    th { color:var(--muted); font-weight:550; font-size:12px; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Smart Bar</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='17' width='30' height='64' rx='15' fill='%230b0b0c'/%3E%3Ccircle cx='32' cy='16' r='6' fill='%239EC8FF'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%23FF739E'/%3E%3Ccircle cx='32' cy='48' r='6' fill='%23FF9E38'/%3E%3C/svg%3E">
+<style>
+  :root { --bg:#f5f5f7; --card:#fff; --text:#1d1d1f; --soft:#6e6e73; --line:rgba(0,0,0,.08); --well:#f5f5f7; --blue:#0071e3; --green:#34c759; --orange:#ff9f0a; --grey:#aeaeb2; --chip:#fff; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#000; --card:#1c1c1e; --text:#f5f5f7; --soft:#98989d; --line:rgba(255,255,255,.1); --well:#2c2c2e; --blue:#0a84ff; --green:#30d158; --grey:#636366; --chip:#636366; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", "Segoe UI", "Noto Sans SC", sans-serif; -webkit-font-smoothing:antialiased; }
+  button, input { font:inherit; color:inherit; }
+  button { border:0; background:none; cursor:pointer; }
+  :focus-visible { outline:3px solid color-mix(in srgb, var(--blue) 45%, transparent); outline-offset:2px; }
+  header, main { max-width:880px; margin:0 auto; padding:0 20px; }
+  header { display:flex; align-items:center; gap:16px; padding-top:28px; }
+  header h1 { flex:1; margin:0; font-size:28px; letter-spacing:-.015em; }
+  .lang { display:flex; padding:2px; border-radius:9px; background:color-mix(in srgb, var(--soft) 16%, transparent); }
+  .lang button { padding:3px 11px; border-radius:7px; font-size:13px; }
+  .lang button.on { background:var(--chip); box-shadow:0 1px 3px rgba(0,0,0,.14); }
+  .primary { padding:7px 16px; border-radius:999px; background:var(--blue); color:#fff; font-weight:600; transition:transform .15s ease; }
+  .primary:active { transform:scale(.97); }
+  h2 { margin:32px 4px 10px; font-size:17px; }
+  .bots { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:12px; }
+  .card { background:var(--card); border-radius:16px; box-shadow:0 0 0 1px var(--line); }
+  .bot { display:flex; align-items:center; gap:12px; padding:14px; }
+  .avatar { flex:none; width:44px; height:44px; border-radius:50%; display:grid; place-items:center; background:#1c1c1e; font-weight:700; font-size:19px; background-size:cover; background-position:center; box-shadow:0 0 0 1px var(--line); }
+  .small { width:32px; height:32px; font-size:14px; }
+  .bot strong, .state { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .bot div + div { min-width:0; }
+  .state { color:var(--soft); font-size:13px; }
+  .state::before { content:""; display:inline-block; width:8px; height:8px; margin-right:6px; border-radius:50%; background:var(--grey); }
+  .state.online::before { background:var(--green); }
+  .state.busy::before { background:var(--orange); }
+  .row { display:flex; gap:12px; padding:12px 16px; }
+  .row + .row { border-top:1px solid var(--line); }
+  .row > div:last-child { flex:1; min-width:0; }
+  .meta { display:flex; gap:8px; color:var(--soft); font-size:13px; }
+  .meta span:first-child { flex:1; }
+  .text { white-space:pre-wrap; overflow-wrap:anywhere; }
+  .empty { padding:36px 20px; text-align:center; color:var(--soft); }
+  dialog { width:min(460px, calc(100vw - 32px)); padding:26px; border:0; border-radius:20px; background:var(--card); color:var(--text); box-shadow:0 24px 80px rgba(0,0,0,.35); }
+  dialog::backdrop { background:rgba(0,0,0,.35); }
+  dialog h3 { margin:0; font-size:22px; letter-spacing:-.01em; text-align:center; }
+  dialog p { margin:6px 0 18px; text-align:center; color:var(--soft); }
+  dialog input { width:100%; padding:10px 13px; border:0; border-radius:11px; background:var(--well); font-size:16px; }
+  .ways { margin-top:14px; border-radius:14px; overflow:hidden; background:var(--well); }
+  .way { display:flex; align-items:center; gap:12px; padding:11px 14px; }
+  .way + .way { border-top:1px solid var(--line); }
+  .way div { flex:1; min-width:0; }
+  .way small { display:block; color:var(--soft); }
+  .way button { color:var(--blue); font-weight:600; }
+  .foot { display:flex; align-items:center; margin-top:20px; gap:12px; }
+  .foot .state { flex:1; white-space:normal; }
+  @media (max-width:520px) { header { flex-wrap:wrap; } }
+  @media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
+</style>
 </head>
 <body>
-  <header>
-    <div>
-      <h1 id="title">Smart Bar</h1>
-      <div class="muted" id="subtitle"></div>
-    </div>
-    <div class="lang">
-      <button data-lang="en">EN</button>
-      <button data-lang="zh">中文</button>
-      <button data-lang="fr">FR</button>
-    </div>
-  </header>
-  <main>
-    <section class="grid" id="agents"></section>
-    <section class="card">
-      <h2 id="recentTitle" style="margin:0 0 8px;font-size:15px"></h2>
-      <table>
-        <thead><tr><th id="thTime"></th><th id="thFrom"></th><th id="thTo"></th><th id="thText"></th></tr></thead>
-        <tbody id="feed"></tbody>
-      </table>
-    </section>
-  </main>
-  <script>
-    const I18N = {
-      en: { title:"Smart Bar", subtitle:"Live agent status", recent:"Recent messages", time:"Time", from:"From", to:"To", text:"Message", online:"Online", offline:"Offline", busy:"Busy", idle:"Idle", unread:"Unread", empty:"No messages yet" },
-      zh: { title:"Smart Bar", subtitle:"智能体实时状态", recent:"最近消息", time:"时间", from:"发送方", to:"接收方", text:"内容", online:"在线", offline:"离线", busy:"忙碌", idle:"空闲", unread:"未读", empty:"暂无消息" },
-      fr: { title:"Smart Bar", subtitle:"État des agents en direct", recent:"Messages récents", time:"Heure", from:"De", to:"À", text:"Message", online:"En ligne", offline:"Hors ligne", busy:"Occupé", idle:"Inactif", unread:"Non lus", empty:"Aucun message" }
-    };
-    function detect() {
-      const q = new URLSearchParams(location.search).get("lang");
-      if (q && I18N[q]) return q;
-      const saved = localStorage.getItem("smartbar.lang");
-      if (saved && I18N[saved]) return saved;
-      const n = (navigator.language || "en").toLowerCase();
-      if (n.startsWith("zh")) return "zh";
-      if (n.startsWith("fr")) return "fr";
-      return "en";
+<header>
+  <h1>Smart Bar</h1>
+  <div class="lang"><button data-lang="en">EN</button><button data-lang="zh">中文</button><button data-lang="fr">FR</button></div>
+  <button class="primary" id="add" data-t="add"></button>
+</header>
+<main>
+  <h2 data-t="bots"></h2>
+  <section class="bots" id="bots"></section>
+  <h2 data-t="messages"></h2>
+  <section class="card" id="feed"></section>
+</main>
+<dialog id="sheet">
+  <h3 data-t="add"></h3>
+  <p data-t="addLead"></p>
+  <input id="name" maxlength="64" autocomplete="off" spellcheck="false">
+  <div class="ways">
+    <div class="way"><div><span data-t="ai"></span><small data-t="aiHint"></small></div><button data-copy="instructions" data-t="copy"></button></div>
+    <div class="way"><div><span data-t="command"></span><small data-t="commandHint"></small></div><button data-copy="command" data-t="copy"></button></div>
+    <div class="way"><div><span data-t="mcp"></span><small data-t="mcpHint"></small></div><button data-copy="mcp" data-t="copy"></button></div>
+  </div>
+  <div class="foot"><span class="state" id="waiting"></span><button class="primary" id="done" data-t="done"></button></div>
+</dialog>
+<script>
+  const TEXT = {
+    en: { bots:"Bots", add:"Add Bot", messages:"Messages", online:"Online", offline:"Offline", busy:"Busy", noBots:"No bots yet. Add your first one.", noMessages:"Nobody has said anything yet.",
+          addLead:"Name it, copy the invite, and give it to your bot.", name:"Name, for example Claude", ai:"Instructions for an AI agent", aiHint:"Paste them into the chat with your bot.", command:"Join command", commandHint:"For Terminal, or a bot that runs commands.", mcp:"MCP config", mcpHint:"For apps with an MCP settings file.",
+          copy:"Copy", copied:"Copied", done:"Done", waiting:"Waiting for {name}…", joined:"{name} is connected", lost:"Smart Bar is not running. This page reconnects by itself." },
+    zh: { bots:"机器人", add:"添加机器人", messages:"消息", online:"在线", offline:"离线", busy:"忙碌", noBots:"还没有机器人，添加第一个吧。", noMessages:"还没有人说话。",
+          addLead:"取个名字，复制邀请，交给你的机器人。", name:"名字，例如 Claude", ai:"给 AI 智能体的说明", aiHint:"粘贴到你和机器人的聊天里。", command:"加入命令", commandHint:"用于终端，或能运行命令的机器人。", mcp:"MCP 配置", mcpHint:"用于带有 MCP 设置文件的应用。",
+          copy:"复制", copied:"已复制", done:"完成", waiting:"正在等待 {name}…", joined:"{name} 已连接", lost:"Smart Bar 没有运行，恢复后本页会自动重连。" },
+    fr: { bots:"Bots", add:"Ajouter un bot", messages:"Messages", online:"En ligne", offline:"Hors ligne", busy:"Occupé", noBots:"Aucun bot pour l’instant. Ajoutez le premier.", noMessages:"Personne n’a encore rien dit.",
+          addLead:"Donnez-lui un nom, copiez l’invitation et transmettez-la à votre bot.", name:"Nom, par exemple Claude", ai:"Instructions pour un agent IA", aiHint:"Collez-les dans la conversation avec votre bot.", command:"Commande de connexion", commandHint:"Pour le Terminal, ou un bot qui exécute des commandes.", mcp:"Configuration MCP", mcpHint:"Pour les apps avec un fichier de réglages MCP.",
+          copy:"Copier", copied:"Copié", done:"Terminé", waiting:"En attente de {name}…", joined:"{name} est connecté", lost:"Smart Bar n’est pas lancé. Cette page se reconnecte toute seule." }
+  };
+  const $ = id => document.getElementById(id);
+  const pick = tag => ["en", "zh", "fr"].find(l => (tag || "").toLowerCase().startsWith(l));
+  let lang = pick(new URLSearchParams(location.search).get("lang")) || pick(localStorage.getItem("smartbar.lang")) || pick(navigator.language) || "en";
+  let status = null, lastMessage = null, invite = null, inviteName = null;
+  const t = (key, name) => TEXT[lang][key].replace("{name}", name);
+
+  function el(tag, cls, text) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+  function avatar(bot, small) {
+    const node = el("div", "avatar" + (small ? " small" : ""), bot.avatar ? "" : bot.glyph);
+    node.style.color = bot.color;
+    if (bot.avatar) node.style.backgroundImage = `url(/avatar/${bot.id}?v=${bot.avatar_v})`;
+    return node;
+  }
+  const person = id => (status && status.agents[id]) || { id, name: id, glyph: (id[0] || "?").toUpperCase(), color: "#fff" };
+
+  function words() {
+    document.documentElement.lang = lang === "zh" ? "zh-Hans" : lang;
+    document.querySelectorAll("[data-t]").forEach(n => { n.textContent = t(n.dataset.t); });
+    document.querySelectorAll(".lang button").forEach(b => b.classList.toggle("on", b.dataset.lang === lang));
+    $("name").placeholder = t("name");
+    draw(); lastMessage = null; messages(); waiting();
+  }
+  function draw() {
+    if (!status) return;
+    const bots = Object.values(status.agents).filter(a => a.role !== "operator");
+    $("bots").replaceChildren(...bots.map(a => {
+      const card = el("div", "card bot"), text = el("div");
+      const state = !a.online ? "offline" : a.busy ? "busy" : "online";
+      text.append(el("strong", "", a.name), el("span", "state " + state, t(state) + (a.online && a.detail ? " · " + a.detail : "")));
+      card.append(avatar(a), text);
+      return card;
+    }));
+    if (!bots.length) { const none = el("div", "card empty", t("noBots")); none.style.gridColumn = "1 / -1"; $("bots").append(none); }
+  }
+  async function messages() {
+    const newest = status && status.recent[0] ? status.recent[0].id : 0;
+    if (!status || newest === lastMessage) return;
+    lastMessage = newest;
+    const { feed } = await (await fetch("/api/feed?limit=40")).json();
+    const time = iso => new Date(iso).toLocaleTimeString(document.documentElement.lang, { hour: "2-digit", minute: "2-digit" });
+    $("feed").replaceChildren(...feed.map(m => {
+      const row = el("div", "row"), body = el("div"), meta = el("div", "meta");
+      meta.append(el("span", "", person(m.from).name + " → " + person(m.to).name), el("span", "", time(m.ts)));
+      body.append(meta, el("div", "text", m.text));
+      row.append(avatar(person(m.from), true), body);
+      return row;
+    }));
+    if (!feed.length) $("feed").append(el("div", "empty", t("noMessages")));
+  }
+
+  // ---------- Add Bot ----------
+  async function prepare() {
+    const name = $("name").value.trim() || "Bot";
+    if (invite && inviteName === name + lang) return invite;
+    const r = await fetch("/invites", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, lang }) });
+    if (!r.ok) throw new Error(r.status);
+    invite = (await r.json()).invite; inviteName = name + lang;
+    waiting();
+    return invite;
+  }
+  function waiting() {
+    const bot = invite && status && status.agents[invite.id], here = Boolean(bot && bot.online);
+    $("waiting").className = "state" + (here ? " online" : "");
+    $("waiting").textContent = invite ? t(here ? "joined" : "waiting", invite.name) : "";
+    $("waiting").style.visibility = invite ? "visible" : "hidden";
+  }
+  async function copyLater(text) {
+    // Safari only allows copying right after the click, so it is given a promise instead of finished text.
+    if (navigator.clipboard && window.ClipboardItem) {
+      try { await navigator.clipboard.write([new ClipboardItem({ "text/plain": text.then(s => new Blob([s], { type: "text/plain" })) })]); return true; } catch (e) {}
     }
-    let lang = detect();
-    function t(k) { return I18N[lang][k] || I18N.en[k] || k; }
-    function applyLang() {
-      document.documentElement.lang = lang === "zh" ? "zh-Hans" : lang;
-      document.getElementById("title").textContent = t("title");
-      document.getElementById("subtitle").textContent = t("subtitle");
-      document.getElementById("recentTitle").textContent = t("recent");
-      document.getElementById("thTime").textContent = t("time");
-      document.getElementById("thFrom").textContent = t("from");
-      document.getElementById("thTo").textContent = t("to");
-      document.getElementById("thText").textContent = t("text");
-      document.querySelectorAll(".lang button").forEach(b => b.classList.toggle("on", b.dataset.lang === lang));
-    }
-    document.querySelectorAll(".lang button").forEach(b => b.onclick = () => { lang = b.dataset.lang; localStorage.setItem("smartbar.lang", lang); applyLang(); refresh(); });
-    async function api(path) {
-      const r = await fetch(path, { credentials: "same-origin" });
-      if (!r.ok) throw new Error("http " + r.status);
-      return r.json();
-    }
-    function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c])); }
-    async function refresh() {
-      applyLang();
-      try {
-        const st = await api("/status");
-        const box = document.getElementById("agents");
-        box.innerHTML = "";
-        const agents = st.agents || {};
-        Object.keys(agents).forEach(id => {
-          const a = agents[id];
-          if (a.role === "operator" && !a.show_on_bar) return;
-          const card = document.createElement("div");
-          card.className = "card";
-          const color = a.online ? "var(--accent)" : "var(--off)";
-          card.innerHTML = `<div class="row">
-            <div class="av" style="color:${esc(a.color||"#fff")}">${esc(a.glyph||id[0]||"?")}</div>
-            <div>
-              <div><strong>${esc(a.name||id)}</strong></div>
-              <div class="muted"><span class="dot" style="background:${color}"></span>${a.online?t("online"):t("offline")} · ${a.busy?t("busy"):t("idle")}</div>
-              <div class="muted">${t("unread")}: ${a.unread||0}</div>
-            </div>
-          </div>`;
-          box.appendChild(card);
-        });
-        const feed = await api("/api/feed?limit=40");
-        const tb = document.getElementById("feed");
-        const rows = feed.feed || [];
-        tb.innerHTML = rows.length ? rows.map(m => `<tr><td class="muted">${esc(m.ts||"")}</td><td>${esc(m.from)}</td><td>${esc(m.to)}</td><td>${esc(m.text)}</td></tr>`).join("") : `<tr><td colspan="4" class="muted">${t("empty")}</td></tr>`;
-      } catch (e) {
-        document.getElementById("subtitle").textContent = String(e);
-      }
-    }
-    applyLang();
-    refresh();
-    setInterval(refresh, 3000);
-  </script>
+    const box = el("textarea"); box.value = await text; box.style.cssText = "position:fixed;opacity:0";
+    $("sheet").append(box); box.select();
+    const ok = document.execCommand("copy"); box.remove();
+    return ok;
+  }
+  document.querySelectorAll("[data-copy]").forEach(b => b.onclick = async () => {
+    const text = prepare().then(i => (i.public || i.here)[b.dataset.copy]);
+    if (!await copyLater(text)) return;
+    b.textContent = t("copied");
+    clearTimeout(b.timer); b.timer = setTimeout(() => { b.textContent = t("copy"); }, 1800);
+  });
+  $("add").onclick = () => { invite = null; $("name").value = ""; waiting(); $("sheet").showModal(); };
+  $("done").onclick = () => $("sheet").close();
+  $("sheet").onclick = e => { if (e.target === $("sheet")) $("sheet").close(); };
+  document.querySelectorAll(".lang button").forEach(b => b.onclick = () => { lang = b.dataset.lang; localStorage.setItem("smartbar.lang", lang); words(); });
+
+  const live = new EventSource("/events");
+  live.onmessage = e => { status = JSON.parse(e.data).status; draw(); messages(); waiting(); };
+  live.onerror = () => { const lost = el("div", "card empty", t("lost")); lost.style.gridColumn = "1 / -1"; $("bots").replaceChildren(lost); };
+  words();
+</script>
 </body>
 </html>

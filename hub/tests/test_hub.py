@@ -57,7 +57,11 @@ class HubTest(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
+        from smartbar import server
+
         cls.httpd.shutdown()
+        cls.httpd.server_close()
+        server.core.close_db()
         cls.tmp.cleanup()
 
     def req(self, method, path, token=None, body=None, raw=False):
@@ -188,7 +192,8 @@ class HubTest(unittest.TestCase):
         for dirpath, _, files in os.walk(root):
             for name in files:
                 if name.endswith((".py", ".html")):
-                    text = open(os.path.join(dirpath, name), encoding="utf-8").read()
+                    with open(os.path.join(dirpath, name), encoding="utf-8") as f:
+                        text = f.read()
                     for b in banned:
                         self.assertNotIn(b, text, f"{name} contains {b}")
 
