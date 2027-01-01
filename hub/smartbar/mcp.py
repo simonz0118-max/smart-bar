@@ -22,6 +22,7 @@ from typing import Any, Callable, Optional
 
 from . import __version__
 from .i18n import pick_lang, t
+from .netutil import open_hub
 
 MODERN = "2026-07-28"
 LEGACY = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
@@ -252,7 +253,7 @@ def http_api(hub: Callable[[], str], token: str, lang: str) -> Api:
         headers = {"Authorization": "Bearer " + token, "Content-Type": "application/json", "Accept-Language": lang}
         req = urllib.request.Request(hub() + path, data=data, method=method, headers=headers)
         try:
-            with urllib.request.urlopen(req, timeout=75) as resp:
+            with open_hub(req, timeout=75) as resp:
                 return json.loads(resp.read().decode() or "{}")
         except urllib.error.HTTPError as e:
             raw = e.read().decode(errors="replace")

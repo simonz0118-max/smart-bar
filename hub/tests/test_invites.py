@@ -224,6 +224,12 @@ class JoinCommandTest(HubCase):
         bad = self.sh("-c", f"curl -fsSL -H 'Accept-Language: zh' {self.base}/join/nope | sh")
         self.assertEqual((bad.returncode, bad.stderr.strip()), (1, "这个邀请无效。请打开 Smart Bar，点“添加机器人”，复制一个新的。"))
 
+    def test_a_proxy_for_the_internet_does_not_get_in_the_way(self):
+        _, bar, _ = self.join("Proxied")
+        env = {"HOME": self.home.name, "PATH": os.environ["PATH"], "http_proxy": "http://127.0.0.1:9", "all_proxy": "http://127.0.0.1:9"}
+        done = subprocess.run(["sh", bar, "who"], capture_output=True, text=True, timeout=20, env=env)
+        self.assertEqual(done.returncode, 0, done.stderr)
+
     def test_running_it_twice_is_fine(self):
         inv = self.invite("Again")
         for _ in range(2):

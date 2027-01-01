@@ -17,6 +17,16 @@ from . import __version__
 USER_AGENT = "smartbar-hub/" + __version__
 
 
+_direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def open_hub(req: urllib.request.Request, timeout: float):
+    """Open a request to a hub. A system-wide proxy is for the internet, so this computer and its network skip it."""
+    host = urllib.parse.urlparse(req.full_url).hostname or ""
+    near = host == "localhost" or host.endswith(".local") or is_private_address(host)
+    return _direct.open(req, timeout=timeout) if near else urllib.request.urlopen(req, timeout=timeout)
+
+
 def http_post_json(url: str, payload: dict, headers: dict | None = None, timeout: int = 15) -> int:
     data = json.dumps(payload, ensure_ascii=False).encode()
     h = {"Content-Type": "application/json", "User-Agent": USER_AGENT}

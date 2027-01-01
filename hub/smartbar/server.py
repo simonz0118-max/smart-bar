@@ -37,7 +37,14 @@ from .config import (
 )
 from .core import Problem, iso, log, open_db, reload_runtime
 from .i18n import pick_lang, t
-from .netutil import bonjour_hostname, fetch_https_image, is_private_address, lan_address, safe_public_https_url
+from .netutil import (
+    bonjour_hostname,
+    fetch_https_image,
+    is_private_address,
+    lan_address,
+    open_hub,
+    safe_public_https_url,
+)
 
 __all__ = ["HubHandler", "HubServer", "Network", "network", "open_db", "reload_runtime", "serve"]
 
@@ -676,7 +683,7 @@ class HubHandler(BaseHTTPRequestHandler):
 
 def _hub_already_at(port: int) -> bool:
     try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=2) as r:
+        with open_hub(urllib.request.Request(f"http://127.0.0.1:{port}/health"), timeout=2) as r:
             return json.loads(r.read()).get("service") == "smartbar-hub"
     except Exception:
         return False

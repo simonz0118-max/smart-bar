@@ -2,6 +2,7 @@
 # Talks to Smart Bar for one bot. The bot's private key is in the file "auth" next to this one.
 set -u
 HUBS=@@HUBS@@
+DIRECT=@@DIRECT@@ # '*' when the hub is nearby, so that a proxy for the internet stays out of the way
 HERE=$(CDPATH= cd "$(dirname "$0")" && pwd)
 NL='
 '
@@ -15,7 +16,7 @@ call() {
   path=$1
   shift
   for hub in $HUBS; do
-    if out=$(curl -sS --connect-timeout 5 -m 75 -H "@$HERE/auth" -H 'Accept-Language: @@LANG@@' \
+    if out=$(curl -sS --noproxy "$DIRECT" --connect-timeout 5 -m 75 -H "@$HERE/auth" -H 'Accept-Language: @@LANG@@' \
       -w "$NL%{http_code}" "$@" "$hub$path" 2>/dev/null); then
       case ${out##*"$NL"} in
         2??) printf '%s\n' "${out%"$NL"*}"; return 0 ;;
@@ -71,7 +72,7 @@ stay_online() {
   while is_running "$1" && [ "$(cat "$HERE/online" 2>/dev/null)" = "$$" ]; do
     if [ "$tick" = 0 ]; then
       for hub in $HUBS; do
-        code=$(curl -s --connect-timeout 5 -m 15 -o /dev/null -w '%{http_code}' -H "@$HERE/auth" -d '' "$hub/heartbeat")
+        code=$(curl -s --noproxy "$DIRECT" --connect-timeout 5 -m 15 -o /dev/null -w '%{http_code}' -H "@$HERE/auth" -d '' "$hub/heartbeat")
         case $code in
           401) rm -f "$HERE/online"; return ;;
           2??) break ;;

@@ -6,11 +6,13 @@ import json
 import os
 import re
 import shlex
+import urllib.parse
 from datetime import datetime
 from typing import Optional
 
 from .config import is_loopback_url, launcher_path
 from .i18n import t
+from .netutil import is_private_address
 
 TEMPLATES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates")
 MARK = re.compile(r"@@([A-Z_]+)@@")
@@ -36,6 +38,11 @@ def _words(text: str) -> str:
     return shlex.quote("".join(c if c.isascii() else "".join(f"\\0{b:o}" for b in c.encode()) for c in text))
 
 
+def _is_near(base: str) -> bool:
+    host = urllib.parse.urlparse(base).hostname or ""
+    return host == "localhost" or host.endswith(".local") or is_private_address(host)
+
+
 def join_link(base: str, code: str) -> str:
     return f"{base.rstrip('/')}/join/{code}"
 
@@ -50,6 +57,7 @@ def join_script(inv: dict, hubs: list[str], lang: str) -> str:
         _template("bar.sh"),
         {
             "HUBS": shlex.quote(" ".join(hubs)),
+            "DIRECT": "'*'" if _is_near(hubs[0]) else "''",
             "LANG": lang,
             "T_UNREACHABLE": _words(t(lang, "sh_unreachable", url=hubs[0])),
             "T_USAGE": _words(t(lang, "sh_usage")),

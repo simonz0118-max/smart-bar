@@ -30,6 +30,7 @@ from .config import (
     write_operator_token_file,
 )
 from .i18n import pick_lang
+from .netutil import open_hub
 
 
 class CliError(Exception):
@@ -56,7 +57,7 @@ def _call(url: str, token: str = "", body: Optional[dict] = None, timeout: float
         headers["Authorization"] = "Bearer " + token
     data = None if body is None else json.dumps(body).encode()
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=headers), timeout=timeout) as r:
+        with open_hub(urllib.request.Request(url, data=data, headers=headers), timeout=timeout) as r:
             return json.loads(r.read().decode() or "{}")
     except urllib.error.HTTPError as e:
         raw = e.read().decode(errors="replace")
