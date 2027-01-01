@@ -16,7 +16,10 @@ Each sender has an Ed25519 keypair.
 smartbar keygen --id atlas --register
 smartbar send --sign --id atlas --to nova --thread login-fix --text "Please review the login flow."
 smartbar verify --id atlas --thread login-fix < message.txt
+smartbar ack --id atlas --stale
 ```
+
+On this Mac, `--id` looks up that bot's token in `~/.smartbar/tokens.json`. You can still pass `--token` or `SMARTBAR_TOKEN`.
 
 ## Signed payload
 

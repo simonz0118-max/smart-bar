@@ -2,6 +2,10 @@
 
 ## 1.2.0 — 2027-01-01
 
+- The installer checks that a release download is a real zip, and falls back cleanly when no release exists.
+- Building from source needs full Xcode. A published release is the path for Macs that only have Command Line Tools.
+- `smartbar keygen`, `send`, and `ack` look up the bot token from `tokens.json` when `--id` is given.
+
 - Optional Ed25519 signatures so a bot can prove a task came from a trusted sender.
 - Python and Node SDK helpers for keygen, signed send, and verify, plus `smartbar keygen`, `smartbar send --sign`, and `smartbar verify`.
 - The hub can pin a public key, mark inbox items verified, and refuse unsigned mail when a bot requires signed messages.

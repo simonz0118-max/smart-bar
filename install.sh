@@ -6,6 +6,25 @@
 # Running this again updates Smart Bar. Your bots and messages stay.
 set -euo pipefail
 
+# curl 8.14 can lose the exit status of a 404 when --retry is set, so never trust the exit code alone.
+download_release() {
+  local url="$1" dest="$2" code
+  rm -f "$dest"
+  code="$(curl -sSL --retry 2 --retry-all-errors -o "$dest" -w '%{http_code}' "$url" || true)"
+  [[ "$code" == 200 ]] || return 1
+  [[ -f "$dest" && -s "$dest" ]] || return 1
+  # A zip file starts with PK.
+  [[ "$(dd if="$dest" bs=2 count=1 2>/dev/null)" == PK ]] || return 1
+  return 0
+}
+
+have_full_xcode() {
+  local dev
+  dev="$(xcode-select -p 2>/dev/null || true)"
+  [[ -n "$dev" && "$dev" != *CommandLineTools* ]] || return 1
+  xcodebuild -version >/dev/null 2>&1
+}
+
 main() {
   local repo="${SMARTBAR_REPO:-https://github.com/simonz0118-max/smart-bar}"
   local branch="${SMARTBAR_BRANCH:-main}"
@@ -36,14 +55,19 @@ main() {
   local app="$work/SmartBar.app"
   if [[ -n "${SMARTBAR_APP:-}" ]]; then
     ditto "$SMARTBAR_APP" "$app"
-  elif curl -fsSL --retry 2 "$repo/releases/latest/download/SmartBar.app.zip" -o "$work/app.zip"; then
+  elif download_release "$repo/releases/latest/download/SmartBar.app.zip" "$work/app.zip"; then
     ditto -x -k "$work/app.zip" "$work"
-  elif xcode-select -p >/dev/null 2>&1; then
-    # There is no finished download yet. A Mac that has developer tools can build the same app itself.
+  elif have_full_xcode; then
+    # There is no finished download yet. A Mac with Xcode can build the same app itself.
     say "Building it on this Mac. This takes a few minutes…" "正在这台 Mac 上构建，需要几分钟…" "Construction sur ce Mac, cela prend quelques minutes…"
     curl -fsSL "$repo/archive/refs/heads/$branch.tar.gz" | tar xz -C "$work"
     bash "$work"/smart-bar-*/scripts/package_app.sh >"$work/build.log" 2>&1 || { tail -20 "$work/build.log" >&2; exit 1; }
     app="$(echo "$work"/smart-bar-*/dist/SmartBar.app)"
+  else
+    stop \
+      "No Smart Bar download is available, and this Mac only has Command Line Tools. Install Xcode to build from source, or wait for a published release." \
+      "没有可用的 Smart Bar 下载，而这台 Mac 只有命令行工具。请安装 Xcode 再从源码构建，或等待正式发布。" \
+      "Aucun téléchargement Smart Bar n’est disponible, et ce Mac n’a que les outils en ligne de commande. Installez Xcode pour compiler, ou attendez une version publiée."
   fi
   [[ -d "$app" ]] || stop \
     "The download did not work. Check your internet connection and try again." \
@@ -79,4 +103,7 @@ main() {
 }
 
 # Everything is in a function, so that a download that breaks off halfway runs nothing at all.
-main "$@"
+# Tests can source this file with SMARTBAR_INSTALL_LIB=1 and call download_release / have_full_xcode.
+if [[ "${SMARTBAR_INSTALL_LIB:-}" != 1 ]]; then
+  main "$@"
+fi
