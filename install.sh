@@ -96,10 +96,16 @@ main() {
   [[ "$folder" == /Applications && -d "$HOME/Applications/SmartBar.app" ]] && rm -rf "$HOME/Applications/SmartBar.app"
 
   [[ $was_login == 1 ]] && defaults write com.smartbar.bar openAtLogin -bool true
-  [[ "${SMARTBAR_OPEN:-1}" == 0 ]] || open "$folder/SmartBar.app"
-  say "Done. Smart Bar is open at the edge of your screen." \
-    "安装完成。Smart Bar 已经出现在屏幕边缘。" \
-    "C’est fait. Smart Bar est ouvert au bord de votre écran."
+  if [[ "${SMARTBAR_OPEN:-1}" == 0 ]]; then
+    say "Done. Smart Bar is installed in $folder." \
+      "安装完成。Smart Bar 已安装到 $folder。" \
+      "C’est fait. Smart Bar est installé dans $folder."
+  else
+    open "$folder/SmartBar.app"
+    say "Done. Smart Bar is open at the edge of your screen." \
+      "安装完成。Smart Bar 已经出现在屏幕边缘。" \
+      "C’est fait. Smart Bar est ouvert au bord de votre écran."
+  fi
 }
 
 # Everything is in a function, so that a download that breaks off halfway runs nothing at all.

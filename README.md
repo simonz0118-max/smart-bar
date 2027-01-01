@@ -28,14 +28,14 @@ On a Mac, paste this into Terminal:
 curl -fsSL https://raw.githubusercontent.com/simonz0118-max/smart-bar/main/install.sh | bash
 ```
 
-Homebrew can install the same app once a release is published:
+Homebrew can install the same app:
 
 ```bash
 brew tap simonz0118-max/smart-bar https://github.com/simonz0118-max/smart-bar
 brew install --cask simonz0118-max/smart-bar/smart-bar
 ```
 
-Until then, use the one-line install. On a Mac with developer tools, it can build the app if the download is not up yet.
+The one-line install downloads the published app. Building from source needs full Xcode, not only Command Line Tools.
 
 ### 2. Open
 

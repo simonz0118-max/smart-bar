@@ -2566,8 +2566,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return true
     }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // First launch shows a sheet that cannot be dismissed. Close it so Quit is not held.
+        prepareQuit()
+        return .terminateNow
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
-        model.end()
+        prepareQuit()
         // Version 1.0 had macOS restart the bar whenever it quit.
         if LegacyInstall.exists(LegacyInstall.bar) {
             let p = Process()
@@ -2575,6 +2581,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             p.arguments = ["bootout", "gui/\(getuid())/\(LegacyInstall.bar)"]
             try? p.run()
         }
+    }
+
+    private func prepareQuit() {
+        PairingPrompt.shared.hide()
+        SettingsWindow.shared.closeForQuit()
+        model.end()
     }
 
     // 动画节拍：有火箭动画时由 animTimer 以 60fps 重绘；否则忙碌 30fps，全空闲 12fps 呼吸

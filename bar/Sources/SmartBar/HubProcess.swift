@@ -84,7 +84,12 @@ final class HubProcess {
         process = nil
         try? lifeline?.fileHandleForWriting.close()
         lifeline = nil
-        p.terminate()
+        if p.isRunning { p.terminate() }
+        let deadline = Date().addingTimeInterval(1.5)
+        while p.isRunning && Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        if p.isRunning { kill(p.processIdentifier, SIGKILL) }
     }
 }
 
