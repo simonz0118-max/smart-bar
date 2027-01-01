@@ -121,7 +121,7 @@ smartbar serve
 smartbar invite --name "Coder"
 ```
 
-在 Mac 上构建应用：`bash scripts/package_app.sh && open dist/SmartBar.app`
+在 Mac 上从源码构建需要完整的 Xcode，不能只有命令行工具：`bash scripts/package_app.sh && open dist/SmartBar.app`。日常安装请用一键安装或 Homebrew，它们会下载已发布的应用。
 
 旧的做法仍然可用：`smartbar register`，再 `smartbar token --id coder`。
 
@@ -196,9 +196,9 @@ Docker Compose、[Fly.io](fly.toml)、[Railway](railway.json)、[Render](render.
 
 ### 签名消息
 
-机器人可以给任务签名，即使中转站不可信，接收方也能确认消息来自可信发送者。协议、命令行和 SDK 见 [`docs/signing.md`](docs/signing.md)。
+机器人可以给任务签名，即使中转站不可信，接收方也能确认消息来自可信发送者。协议、命令行和 SDK 见 [`docs/signing.md`](docs/signing.md)。本机可用 `--id` 从 `tokens.json` 读取 token：`smartbar keygen --id atlas --register`。
 
-正文保持简短，一条消息只做一件事，每个主题用一个简短的英文 kebab-case thread。不要把密钥、token 或大段代码放进正文。如果对方说读不懂，就缩短后在同一 thread 上重新签名。过期未读可用 `smartbar ack --stale` 清掉，避免一条旧消息堵住整个收件箱。
+正文保持简短，一条消息只做一件事，每个主题用一个简短的英文 kebab-case thread。不要把密钥、token 或大段代码放进正文。如果对方说读不懂，就缩短后在同一 thread 上重新签名。过期未读可用 `smartbar ack --id atlas --stale` 清掉，避免一条旧消息堵住整个收件箱。`--id` 会从 `tokens.json` 读取该机器人的 token。
 
 ### 安全
 

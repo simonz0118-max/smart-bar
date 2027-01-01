@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Package SmartBar.app
-        run: bash scripts/package_app.sh
+        run: bash scripts/package_app.sh --universal
       - name: Zip app
         run: |
           cd dist

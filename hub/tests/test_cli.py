@@ -29,6 +29,16 @@ class CliTest(unittest.TestCase):
         self.assertTrue(any(p["id"] == "coder" for p in bar["participants"]))
         self.assertNotIn("token", json.dumps(bar))
 
+    def test_signing_commands_read_the_local_token(self):
+        self.assertEqual(main(["init", "--minimal"]), 0)
+        self.assertEqual(main(["register", "--id", "atlas", "--name", "Atlas"]), 0)
+        from smartbar.cli import _token_for
+
+        self.assertEqual(_token_for("atlas"), load_tokens()["atlas"])
+        self.assertEqual(_token_for("atlas", "explicit"), "explicit")
+        self.assertEqual(main(["keygen", "--id", "atlas"]), 0)
+        self.assertTrue(os.path.isfile(os.path.join(self.tmp.name, "keys", "atlas.pem")))
+
 
 if __name__ == "__main__":
     unittest.main()

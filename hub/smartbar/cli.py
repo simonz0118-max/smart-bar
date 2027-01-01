@@ -275,6 +275,11 @@ def cmd_doctor(_args) -> int:
     return 0 if ok else 1
 
 
+def _token_for(pid: str, explicit: str = "") -> str:
+    pid = (pid or "").strip().lower()
+    return explicit or os.environ.get("SMARTBAR_TOKEN") or (load_tokens().get(pid) if pid else "") or ""
+
+
 def cmd_heartbeat(args) -> int:
     cfg = load_config() or {}
     pid = args.id.strip().lower()
@@ -298,9 +303,9 @@ def cmd_keygen(args) -> int:
     pid = (args.id or os.environ.get("SMARTBAR_ID") or "bot").strip().lower()
     pair = signing.write_keypair(pid)
     if args.register:
-        token = args.token or os.environ.get("SMARTBAR_TOKEN") or ""
+        token = _token_for(pid, args.token)
         if not token:
-            raise CliError("SMARTBAR_TOKEN is missing, so the public key was not registered.")
+            raise CliError("No token for this bot. Pass --id, --token, or SMARTBAR_TOKEN.")
         _call(_hub_url() + "/key", token, {"public_key": pair["public_pem"]})
     if args.public:
         print(pair["public_pem"], end="")
@@ -312,13 +317,13 @@ def cmd_keygen(args) -> int:
 
 
 def cmd_send(args) -> int:
-    token = args.token or os.environ.get("SMARTBAR_TOKEN") or ""
+    sender = (args.id or os.environ.get("SMARTBAR_ID") or "").strip().lower()
+    token = _token_for(sender, args.token)
     if not token:
-        raise CliError("missing token: pass --token or SMARTBAR_TOKEN")
+        raise CliError("missing token: pass --id, --token, or SMARTBAR_TOKEN")
     text = args.text if args.text is not None else sys.stdin.read()
     thread = args.thread or None
     if args.sign:
-        sender = args.id or os.environ.get("SMARTBAR_ID") or ""
         try:
             key = signing.load_private_key(sender, args.key)
         except signing.SignError as e:
@@ -359,9 +364,13 @@ def cmd_verify(args) -> int:
 
 
 def cmd_ack(args) -> int:
-    token = args.token or os.environ.get("SMARTBAR_TOKEN") or ""
+    pid = (args.id or os.environ.get("SMARTBAR_ID") or "").strip().lower()
+    if not pid:
+        cfg = load_config() or {}
+        pid = str(cfg.get("operator_id") or "operator")
+    token = _token_for(pid, args.token)
     if not token:
-        raise CliError("missing token: pass --token or SMARTBAR_TOKEN")
+        raise CliError("missing token: pass --id, --token, or SMARTBAR_TOKEN")
     body: dict = {}
     if args.stale:
         body["stale"] = True
@@ -466,6 +475,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_verify)
 
     s = sub.add_parser("ack", help="mark messages read, including stale unread")
+    s.add_argument("--id", default="", help="bot id; looks up the token in tokens.json")
     s.add_argument("--token", default="")
     s.add_argument("--all", action="store_true")
     s.add_argument("--stale", action="store_true", help="ack unread messages older than 30 minutes")

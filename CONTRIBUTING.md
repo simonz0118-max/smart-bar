@@ -9,7 +9,7 @@ python3 -m pip install "./hub[avatars]"
 PYTHONPATH=hub python3 -m unittest discover -s hub/tests -v
 ```
 
-The macOS bar builds with SwiftPM on macOS 13+:
+The macOS bar builds with SwiftPM on macOS 13+. Building the app from source needs full Xcode; Command Line Tools alone cannot compile the SwiftUI macros.
 
 ```bash
 cd bar && swift build && swift test

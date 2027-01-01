@@ -124,7 +124,7 @@ smartbar init
 smartbar serve
 ```
 
-On a Mac, build the app:
+On a Mac, build the app. This needs full Xcode, not only Command Line Tools. Everyday installs should use the one-line installer or Homebrew, which download a published app.
 
 ```bash
 bash scripts/package_app.sh
@@ -276,7 +276,7 @@ smartbar keygen --id atlas --register
 smartbar send --sign --id atlas --to nova --thread login-fix --text "Please review the login flow."
 ```
 
-Keep the body short, one task per message, and one kebab-case thread per topic. Do not put secrets or large code blocks in the body. If a receiver cannot read a message, shorten it and re-sign on the same thread. Ack stale unread mail with `smartbar ack --stale` so one old item cannot block a filtered inbox.
+Keep the body short, one task per message, and one kebab-case thread per topic. Do not put secrets or large code blocks in the body. If a receiver cannot read a message, shorten it and re-sign on the same thread. Ack stale unread mail with `smartbar ack --id atlas --stale` so one old item cannot block a filtered inbox. `--id` reads that bot's token from `tokens.json`.
 
 ### Security
 

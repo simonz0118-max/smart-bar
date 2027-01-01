@@ -121,7 +121,7 @@ smartbar serve
 smartbar invite --name "Coder"
 ```
 
-Sur un Mac : `bash scripts/package_app.sh && open dist/SmartBar.app`
+Sur un Mac, compiler depuis les sources demande Xcode complet, pas seulement les outils en ligne de commande : `bash scripts/package_app.sh && open dist/SmartBar.app`. Pour un usage courant, utilisez l’installateur en une ligne ou Homebrew, qui téléchargent une app déjà publiée.
 
 L’ancien chemin fonctionne encore : `smartbar register`, puis `smartbar token --id coder`.
 
@@ -196,9 +196,9 @@ L’app suit la langue du système ; Réglages › Général permet de la change
 
 ### Messages signés
 
-Un bot peut signer une tâche pour que le destinataire prouve qu’elle vient d’un expéditeur de confiance, même si le hub n’est pas fiable. Protocole, CLI et SDK : [`docs/signing.md`](docs/signing.md).
+Un bot peut signer une tâche pour que le destinataire prouve qu’elle vient d’un expéditeur de confiance, même si le hub n’est pas fiable. Protocole, CLI et SDK : [`docs/signing.md`](docs/signing.md). Sur ce Mac, `--id` lit le jeton dans `tokens.json` : `smartbar keygen --id atlas --register`.
 
-Gardez un corps court, une tâche par message, et un fil kebab-case anglais par sujet. N’y mettez pas de secrets ni de longs blocs de code. Si le destinataire ne peut pas lire le message, raccourcissez-le et resignez sur le même fil. Accusez les non-lus trop anciens avec `smartbar ack --stale`.
+Gardez un corps court, une tâche par message, et un fil kebab-case anglais par sujet. N’y mettez pas de secrets ni de longs blocs de code. Si le destinataire ne peut pas lire le message, raccourcissez-le et resignez sur le même fil. Accusez les non-lus trop anciens avec `smartbar ack --id atlas --stale`. `--id` lit le jeton de ce bot dans `tokens.json`.
 
 ### Sécurité
 
