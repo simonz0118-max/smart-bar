@@ -24,7 +24,8 @@ class CliTest(unittest.TestCase):
         self.assertIn("coder", ids)
         tok = load_tokens()["coder"]
         self.assertGreater(len(tok), 20)
-        bar = json.load(open(os.path.join(self.tmp.name, "bar.json"), encoding="utf-8"))
+        with open(os.path.join(self.tmp.name, "bar.json"), encoding="utf-8") as f:
+            bar = json.load(f)
         self.assertTrue(any(p["id"] == "coder" for p in bar["participants"]))
         self.assertNotIn("token", json.dumps(bar))
 

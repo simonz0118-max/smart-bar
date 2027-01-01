@@ -11,6 +11,11 @@ let package = Package(
         .executableTarget(
             name: "SmartBar",
             path: "Sources/SmartBar"
+        ),
+        .testTarget(
+            name: "SmartBarTests",
+            dependencies: ["SmartBar"],
+            path: "Tests/SmartBarTests"
         )
     ]
 )

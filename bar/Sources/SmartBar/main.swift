@@ -1,4 +1,5 @@
 import Cocoa
+import Combine
 import CoreImage
 
 // Smart Bar · 可拖动、可贴边的悬浮 dock · v11 默认经典主题
@@ -9,9 +10,7 @@ func agentColor(_ a: String) -> NSColor { BarConfig.shared.color(a) }
 func agentGlyph(_ a: String) -> String { BarConfig.shared.glyph(a) }
 func busyStyle(_ a: String) -> String { BarConfig.shared.busyStyle(a) }
 
-func readFile(_ p: String) -> String { readTrimmed(p) ?? "" }
-
-struct Agent: Equatable { var busy = false; var avatar = false; var avatarV = 0; var online = false; var unread = 0; var queued = 0; var sent = 0; var recv = 0; var wakes: Int? = nil; var cap: Int? = nil; var lastMsg = ""; var lastSeen = "" }
+struct Agent: Equatable { var busy = false; var online = false; var unread = 0; var detail = ""; var lastSeen = "" }
 struct Msg { var id: Int; var from: String; var to: String; var read: Bool }
 
 // ---------- geometry and snapping ----------
@@ -121,6 +120,8 @@ func endPad() -> CGFloat {
     if dockTheme == .linear { p += 4 }
     return p
 }
+/// An empty bar still has one place, with a plus to add the first bot.
+var SLOTS: Int { max(AGENTS.count, 1) }
 func baseCapsuleSize(_ edge: DockEdge) -> NSSize {
     var h: CGFloat = showNames ? 88 : 70
     var w: CGFloat = 82
@@ -130,8 +131,8 @@ func baseCapsuleSize(_ edge: DockEdge) -> NSSize {
     case .liquid: h += 4; w += 4
     default: break
     }
-    if edge.horizontal { return NSSize(width: 2 * endPad() + CGFloat(AGENTS.count) * slotPitch(edge), height: h) }
-    return NSSize(width: w, height: 2 * endPad() + CGFloat(AGENTS.count) * slotPitch(edge))
+    if edge.horizontal { return NSSize(width: 2 * endPad() + CGFloat(SLOTS) * slotPitch(edge), height: h) }
+    return NSSize(width: w, height: 2 * endPad() + CGFloat(SLOTS) * slotPitch(edge))
 }
 func capsuleSize(_ edge: DockEdge) -> NSSize {
     let s = baseCapsuleSize(edge)
@@ -315,6 +316,7 @@ final class DockView: NSView {
     var animRead = false
     let animDur: TimeInterval = 0.9
     var onClick: ((String) -> Void)?
+    var onAdd: (() -> Void)?
     var onDragStart: (() -> Void)?
     var onDrag: ((CGVector) -> Void)?
     var onDragEnd: ((NSPoint) -> Void)?
@@ -324,7 +326,11 @@ final class DockView: NSView {
     var dragging = false
     var avatars: [String: NSImage] = [:]
     var avatarLayers: [String: CALayer] = [:]
-    var glyphLayers: [String: CATextLayer] = [:]
+    var toolTipKey = ""
+    lazy var overlay = OverlayView.make(over: self) { [weak self] ctx in
+        guard let self = self else { return }
+        self.withCapsuleScale(ctx) { for a in AGENTS { self.drawDot(a) } }
+    }
     var fxLayers: [String: CALayer] = [:]
     var layerState: [String: String] = [:]
 
@@ -419,7 +425,7 @@ final class DockView: NSView {
             return
         }
         let p = convert(e.locationInWindow, from: nil)
-        if let a = downAgent, agent(at: p) == a { onClick?(a) }
+        if AGENTS.isEmpty { onAdd?() } else if let a = downAgent, agent(at: p) == a { onClick?(a) }
     }
 
     func withCapsuleScale(_ ctx: CGContext, _ action: () -> Void) {
@@ -486,47 +492,41 @@ final class DockView: NSView {
         case .nothing:
             // Nothing：纯黑
             NSColor.black.setFill(); path.fill()
-            case .classic: break
+        case .classic: break
         }
-        if !reachable {
-            NSColor(calibratedRed: 0.9, green: 0.3, blue: 0.3, alpha: 0.8).setStroke()
-            path.lineWidth = 1
-            path.stroke()
-        } else {
-            switch dockTheme {
-            case .obsidian:
-                NSColor(calibratedWhite: 1, alpha: 0.12).setStroke(); path.lineWidth = 1; path.stroke()
-            case .island:
-                break
-            case .liquid:
-                // 玻璃边缘：外侧 0.5pt 暗线 + 1.2pt 镜面高光描边（上亮下暗的渐变）
-                NSColor(calibratedWhite: 0, alpha: 0.12).setStroke(); path.lineWidth = 0.6; path.stroke()
-                gradientStroke(ctx, rect: r.insetBy(dx: 1.2, dy: 1.2), radius: max(radius - 1.2, 1), width: 1.4,
-                               colors: [NSColor(calibratedWhite: 1, alpha: 0.95), NSColor(calibratedWhite: 1, alpha: 0.25), NSColor(calibratedWhite: 1, alpha: 0.70)], vertical: edge.horizontal)
-                // 内侧第二道细高光，做出厚玻璃的折射边
-                let inner = NSBezierPath(roundedRect: r.insetBy(dx: 3.2, dy: 3.2), xRadius: max(radius - 3.2, 1), yRadius: max(radius - 3.2, 1))
-                NSColor(calibratedWhite: 1, alpha: 0.22).setStroke(); inner.lineWidth = 0.8; inner.stroke()
-            case .raycast:
-                // 渐变描边光：顶部亮白 → 底部淡红，外加一圈很淡的红色外发光
-                NSGraphicsContext.saveGraphicsState()
-                let glow = NSShadow(); glow.shadowBlurRadius = 10; glow.shadowOffset = .zero
-                glow.shadowColor = NSColor(calibratedRed: 1.0, green: 0.30, blue: 0.32, alpha: 0.45); glow.set()
-                NSColor(calibratedWhite: 1, alpha: 0.10).setStroke(); path.lineWidth = 1; path.stroke()
-                NSGraphicsContext.restoreGraphicsState()
-                gradientStroke(ctx, rect: r.insetBy(dx: 0.8, dy: 0.8), radius: radius - 0.8, width: 1.6,
-                               colors: [NSColor(calibratedRed: 1.0, green: 0.42, blue: 0.40, alpha: 0.95), NSColor(calibratedRed: 1.0, green: 0.30, blue: 0.32, alpha: 0.35), NSColor(calibratedRed: 0.7, green: 0.12, blue: 0.16, alpha: 0.45)], vertical: true)
-            case .linear:
-                NSColor(calibratedWhite: 1, alpha: 0.09).setStroke(); path.lineWidth = 1; path.stroke()
-                // 顶部 1px 内高光
-                let inner = NSBezierPath(roundedRect: r.insetBy(dx: 1.5, dy: 1.5), xRadius: max(radius - 1.5, 1), yRadius: max(radius - 1.5, 1))
-                NSGraphicsContext.saveGraphicsState()
-                NSBezierPath(rect: NSRect(x: r.minX, y: r.maxY - 3, width: r.width, height: 3)).addClip()
-                NSColor(calibratedWhite: 1, alpha: 0.10).setStroke(); inner.lineWidth = 1; inner.stroke()
-                NSGraphicsContext.restoreGraphicsState()
-            case .nothing:
-                NSColor(calibratedWhite: 1, alpha: 0.28).setStroke(); path.lineWidth = 1; path.stroke()
-                case .classic: break
-            }
+        switch dockTheme {
+        case .obsidian:
+            NSColor(calibratedWhite: 1, alpha: 0.12).setStroke(); path.lineWidth = 1; path.stroke()
+        case .island:
+            break
+        case .liquid:
+            // 玻璃边缘：外侧 0.5pt 暗线 + 1.2pt 镜面高光描边（上亮下暗的渐变）
+            NSColor(calibratedWhite: 0, alpha: 0.12).setStroke(); path.lineWidth = 0.6; path.stroke()
+            gradientStroke(ctx, rect: r.insetBy(dx: 1.2, dy: 1.2), radius: max(radius - 1.2, 1), width: 1.4,
+                           colors: [NSColor(calibratedWhite: 1, alpha: 0.95), NSColor(calibratedWhite: 1, alpha: 0.25), NSColor(calibratedWhite: 1, alpha: 0.70)], vertical: edge.horizontal)
+            // 内侧第二道细高光，做出厚玻璃的折射边
+            let inner = NSBezierPath(roundedRect: r.insetBy(dx: 3.2, dy: 3.2), xRadius: max(radius - 3.2, 1), yRadius: max(radius - 3.2, 1))
+            NSColor(calibratedWhite: 1, alpha: 0.22).setStroke(); inner.lineWidth = 0.8; inner.stroke()
+        case .raycast:
+            // 渐变描边光：顶部亮白 → 底部淡红，外加一圈很淡的红色外发光
+            NSGraphicsContext.saveGraphicsState()
+            let glow = NSShadow(); glow.shadowBlurRadius = 10; glow.shadowOffset = .zero
+            glow.shadowColor = NSColor(calibratedRed: 1.0, green: 0.30, blue: 0.32, alpha: 0.45); glow.set()
+            NSColor(calibratedWhite: 1, alpha: 0.10).setStroke(); path.lineWidth = 1; path.stroke()
+            NSGraphicsContext.restoreGraphicsState()
+            gradientStroke(ctx, rect: r.insetBy(dx: 0.8, dy: 0.8), radius: radius - 0.8, width: 1.6,
+                           colors: [NSColor(calibratedRed: 1.0, green: 0.42, blue: 0.40, alpha: 0.95), NSColor(calibratedRed: 1.0, green: 0.30, blue: 0.32, alpha: 0.35), NSColor(calibratedRed: 0.7, green: 0.12, blue: 0.16, alpha: 0.45)], vertical: true)
+        case .linear:
+            NSColor(calibratedWhite: 1, alpha: 0.09).setStroke(); path.lineWidth = 1; path.stroke()
+            // 顶部 1px 内高光
+            let inner = NSBezierPath(roundedRect: r.insetBy(dx: 1.5, dy: 1.5), xRadius: max(radius - 1.5, 1), yRadius: max(radius - 1.5, 1))
+            NSGraphicsContext.saveGraphicsState()
+            NSBezierPath(rect: NSRect(x: r.minX, y: r.maxY - 3, width: r.width, height: 3)).addClip()
+            NSColor(calibratedWhite: 1, alpha: 0.10).setStroke(); inner.lineWidth = 1; inner.stroke()
+            NSGraphicsContext.restoreGraphicsState()
+        case .nothing:
+            NSColor(calibratedWhite: 1, alpha: 0.28).setStroke(); path.lineWidth = 1; path.stroke()
+            case .classic: break
         }
 
         if dockTheme == .linear, edge.horizontal, AGENTS.count > 1 {
@@ -566,6 +566,10 @@ final class DockView: NSView {
             NSGraphicsContext.saveGraphicsState()
             clip.addClip()
             for a in AGENTS { drawAgent(a) }
+            if AGENTS.isEmpty {
+                let s = slotCenter(0)
+                drawPlus(at: NSPoint(x: s.x, y: s.y + (showNames ? 8 : 0)), label: showNames ? NSPoint(x: s.x, y: s.y - 24) : nil)
+            }
             NSGraphicsContext.restoreGraphicsState()
         }
         syncAvatarLayers()
@@ -576,9 +580,7 @@ final class DockView: NSView {
     // ---------- 每个主题自己的动画（Core Animation，交给系统渲染，CPU 很低） ----------
     var fxBox: CALayer?
     var fxKey = ""
-    var hoverPoint: NSPoint? = nil
     var trackingAreaRef: NSTrackingArea?
-    var pastelBounceAt = Date.distantPast
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -635,27 +637,8 @@ final class DockView: NSView {
         let p = convert(e.locationInWindow, from: nil)
         let inside = dockRect.insetBy(dx: -6, dy: -6).contains(p)
         setIslandExpanded(inside)
-        if false {
-            let was = hoverPoint != nil
-            hoverPoint = inside ? p : nil
-            if inside && !was { pastelBounce() }
-        }
     }
-    override func mouseExited(with e: NSEvent) { hoverPoint = nil; setIslandExpanded(false) }
-
-    func pastelBounce() {
-        guard false, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
-        if Date().timeIntervalSince(pastelBounceAt) < 0.6 { return }
-        pastelBounceAt = Date()
-        for a in AGENTS {
-            guard let h = avatarLayers[a] else { continue }
-            let b = CAKeyframeAnimation(keyPath: "transform.scale")
-            b.values = [1.0, 1.12, 0.95, 1.04, 1.0]
-            b.keyTimes = [0, 0.3, 0.55, 0.8, 1]
-            b.duration = 0.55
-            h.add(b, forKey: "bounce")
-        }
-    }
+    override func mouseExited(with e: NSEvent) { setIslandExpanded(false) }
 
     func sweepLayer(in box: CALayer, color: NSColor, width: CGFloat, angle: CGFloat, duration: CFTimeInterval, opacity: Float) -> CAGradientLayer {
         let g = CAGradientLayer()
@@ -773,13 +756,10 @@ final class DockView: NSView {
 
     }
 
-    // ---------- 主题图层：毛玻璃底板、极光渐变边框 ----------
+    // ---------- 主题图层：毛玻璃底板 ----------
     var frostView: NSVisualEffectView?
-    var auroraLayer: CAGradientLayer?
-    var auroraMask: CAShapeLayer?
     func syncThemeLayers() {
         wantsLayer = true
-        guard let root = layer else { return }
         let r = dockRect
         let radius = dockTheme.corner(r)
         CATransaction.begin()
@@ -808,46 +788,6 @@ final class DockView: NSView {
             fv.isHidden = false
         } else {
             frostView?.isHidden = true
-        }
-        if false {
-            let g: CAGradientLayer
-            if let a = auroraLayer { g = a } else {
-                g = CAGradientLayer()
-                g.type = .conic
-                g.startPoint = CGPoint(x: 0.5, y: 0.5)
-                g.endPoint = CGPoint(x: 0.5, y: 0)
-                let teal = NSColor(calibratedRed: 0.20, green: 0.90, blue: 0.80, alpha: 0.85)
-                let violet = NSColor(calibratedRed: 0.58, green: 0.40, blue: 1.0, alpha: 0.85)
-                let pink = NSColor(calibratedRed: 1.0, green: 0.45, blue: 0.75, alpha: 0.85)
-                g.colors = [teal, violet, pink, teal, violet, pink, teal].map { $0.cgColor }
-                let m = CAShapeLayer()
-                m.fillColor = nil
-                m.strokeColor = NSColor.white.cgColor
-                g.mask = m
-                auroraMask = m
-                root.insertSublayer(g, at: 0)
-                auroraLayer = g
-                let rot = CABasicAnimation(keyPath: "transform.rotation.z")
-                rot.fromValue = 0
-                rot.toValue = -Double.pi * 2
-                rot.duration = 14
-                rot.repeatCount = .infinity
-                g.add(rot, forKey: "drift")
-            }
-            let side = max(r.width, r.height) * 1.05
-            g.bounds = CGRect(x: 0, y: 0, width: side, height: side)
-            g.position = CGPoint(x: r.midX, y: r.midY)
-            g.zPosition = 0.5
-            let m = auroraMask!
-            m.frame = g.bounds
-            let cap = CGRect(x: (side - r.width) / 2, y: (side - r.height) / 2, width: r.width, height: r.height).insetBy(dx: 0.6, dy: 0.6)
-            m.path = CGPath(roundedRect: cap, cornerWidth: radius - 0.6, cornerHeight: radius - 0.6, transform: nil)
-            m.lineWidth = 1.3
-            let sc = window?.backingScaleFactor ?? 2
-            g.contentsScale = sc; m.contentsScale = sc
-            g.isHidden = false
-        } else {
-            auroraLayer?.isHidden = true
         }
         CATransaction.commit()
     }
@@ -881,18 +821,25 @@ final class DockView: NSView {
         let scale = window?.backingScaleFactor ?? 2
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        for gone in Array(avatarLayers.keys) where !AGENTS.contains(gone) {
+            avatarLayers.removeValue(forKey: gone)?.removeFromSuperlayer()
+            fxLayers.removeValue(forKey: gone)?.removeFromSuperlayer()
+            layerState[gone] = nil
+        }
         for (i, a) in AGENTS.enumerated() {
-            let g = agents[a] ?? Agent()
+            let g = reachable ? agents[a] ?? Agent() : Agent()
             let c = iconCenter(a)
             let rad = 16 * k
             let img = avatars[a]
             let state = "\(img != nil)-\(g.busy)-\(g.online)-\(Int(c.x * 10))-\(Int(c.y * 10))-\(edge.rawValue)-\(Int(k * 1000))-\(dockTheme.rawValue)"
             let host: CALayer
+            var isNew = false
             if let h = avatarLayers[a] { host = h } else {
                 host = CALayer()
                 host.masksToBounds = true
                 root.addSublayer(host)
                 avatarLayers[a] = host
+                isNew = !layerState.isEmpty
             }
             host.frame = NSRect(x: c.x - rad, y: c.y - rad, width: rad * 2, height: rad * 2)
             host.cornerRadius = dockTheme.squareAvatars ? (dockTheme == .nothing ? 3 : 7) * k / 0.7 * 0.7 : rad
@@ -902,29 +849,11 @@ final class DockView: NSView {
             host.zPosition = 2
             if let img = img, let cg = cgImage(of: dockTheme == .nothing ? grayscale(img, key: a) : img) {
                 host.contents = cg
-                host.contentsGravity = .resizeAspectFill
-                host.opacity = g.online ? 1 : 0.72
-                glyphLayers[a]?.isHidden = true
             } else {
-                host.contents = nil
-                host.opacity = 1
-                let tl: CATextLayer
-                if let t = glyphLayers[a] { tl = t } else {
-                    tl = CATextLayer()
-                    tl.alignmentMode = .center
-                    tl.contentsScale = scale
-                    root.addSublayer(tl)
-                    glyphLayers[a] = tl
-                }
-                let glyph = agentGlyph(a)
-                tl.string = glyph
-                tl.font = NSFont.systemFont(ofSize: 16 * k, weight: .bold)
-                tl.fontSize = 16 * k
-                tl.foregroundColor = (agentColor(a)).cgColor
-                tl.frame = NSRect(x: c.x - rad, y: c.y - rad + 1 * k, width: rad * 2, height: rad * 2)
-                tl.zPosition = 3
-                tl.isHidden = false
+                host.contents = glyphImage(agentGlyph(a), color: agentColor(a), side: rad * 2).layerContents(forContentsScale: scale)
             }
+            host.contentsGravity = .resizeAspectFill
+            host.opacity = !reachable ? 0.45 : img == nil || g.online ? 1 : 0.72
 
             let fx: CALayer
             if let f = fxLayers[a] { fx = f } else {
@@ -956,8 +885,7 @@ final class DockView: NSView {
                     breath.duration = 2.3
                 }
                 host.add(breath, forKey: "breath")
-                glyphLayers[a]?.removeAllAnimations()
-                if img == nil { glyphLayers[a]?.add(breath, forKey: "breath") }
+                if isNew { popIn(host) }
 
                 if g.busy && busyStyle(a) == "ring" && img != nil {
                     let spin = CABasicAnimation(keyPath: "transform.rotation.z")
@@ -1005,6 +933,23 @@ final class DockView: NSView {
             }
         }
         CATransaction.commit()
+        overlay.needsDisplay = true
+        syncToolTips()
+    }
+
+    func syncToolTips() {
+        let key = AGENTS.joined(separator: " ") + "\(dockRect)\(showNames)"
+        if key == toolTipKey { return }
+        toolTipKey = key
+        removeAllToolTips()
+        for a in AGENTS {
+            let c = iconCenter(a), r = 23 * DOCK_SCALE
+            addToolTip(NSRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2), owner: self, userData: nil)
+        }
+    }
+    @objc func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData: UnsafeMutableRawPointer?) -> String {
+        guard let a = agent(at: point) else { return "" }
+        return botToolTip(for: a, agents[a] ?? Agent(), reachable: reachable)
     }
 
     func drawCentered(_ text: String, at c: NSPoint, font: NSFont, color: NSColor) {
@@ -1024,7 +969,6 @@ final class DockView: NSView {
             NSBezierPath(ovalIn: NSRect(x: c.x - rad, y: c.y - rad, width: rad * 2, height: rad * 2)).fill()
         }
         let tint = agentColor(a)
-        let nothingRed = NSColor(calibratedRed: 0.843, green: 0.0, blue: 0.0, alpha: 1)   // Nothing 红 #D71921
 
         // 头像外框：每个主题不同
         switch dockTheme {
@@ -1057,8 +1001,26 @@ final class DockView: NSView {
             ring.lineWidth = 1; ring.stroke()
             case .classic: break
         }
-        // 在线状态：绿=在线，红=离线；样式随主题
-        let red = NSColor(calibratedRed: 1.0, green: 0.27, blue: 0.30, alpha: 1)
+        // Unread is shown on the menu-bar icon and in the chat panel, not as a dot on the avatar.
+        if showNames, let i = AGENTS.firstIndex(of: a) {
+            let s = slotCenter(i)
+            let at = NSPoint(x: s.x, y: s.y - (dockTheme == .island ? 22 : 24))
+            if dockTheme == .nothing {
+                drawCentered(labelText(a), at: at, font: pixelFont(12), color: labelColor())
+            } else {
+                drawCentered(labelText(a), at: at, font: labelFont(10.5), color: labelColor())
+            }
+        }
+    }
+
+    // 在线状态：绿=在线，红=离线，灰=中转站未运行；样式随主题
+    func drawDot(_ a: String) {
+        var g = agents[a] ?? Agent()
+        if !reachable { g.online = false }
+        let c = iconCenter(a)
+        let rad: CGFloat = 16
+        let nothingRed = NSColor(calibratedRed: 0.843, green: 0.0, blue: 0.0, alpha: 1)   // Nothing 红 #D71921
+        let red = reachable ? NSColor(calibratedRed: 1.0, green: 0.27, blue: 0.30, alpha: 1) : NSColor(calibratedWhite: 0.5, alpha: 1)
         let green = NSColor(calibratedRed: 0.20, green: 0.90, blue: 0.45, alpha: 1)
         let dc = NSPoint(x: c.x + rad * 0.72, y: c.y - rad * 0.72)
         switch dockTheme {
@@ -1074,14 +1036,14 @@ final class DockView: NSView {
             let dr: CGFloat = 3.0
             NSColor(calibratedRed: 0.059, green: 0.063, blue: 0.067, alpha: 1).setFill()
             NSBezierPath(ovalIn: NSRect(x: dc.x - dr - 1.8, y: dc.y - dr - 1.8, width: (dr + 1.8) * 2, height: (dr + 1.8) * 2)).fill()
-            (g.online ? NSColor(calibratedRed: 0.30, green: 0.72, blue: 0.48, alpha: 1) : NSColor(calibratedRed: 0.80, green: 0.36, blue: 0.38, alpha: 1)).setFill()
+            (g.online ? NSColor(calibratedRed: 0.30, green: 0.72, blue: 0.48, alpha: 1) : reachable ? NSColor(calibratedRed: 0.80, green: 0.36, blue: 0.38, alpha: 1) : red).setFill()
             NSBezierPath(ovalIn: NSRect(x: dc.x - dr, y: dc.y - dr, width: dr * 2, height: dr * 2)).fill()
         case .nothing:
             // Nothing：方形像素点，在线白、离线红
             let dr: CGFloat = 3.4
             NSColor.black.setFill()
             NSBezierPath(rect: NSRect(x: dc.x - dr - 1.6, y: dc.y - dr - 1.6, width: (dr + 1.6) * 2, height: (dr + 1.6) * 2)).fill()
-            (g.online ? NSColor.white : nothingRed).setFill()
+            (g.online ? NSColor.white : reachable ? nothingRed : red).setFill()
             NSBezierPath(rect: NSRect(x: dc.x - dr, y: dc.y - dr, width: dr * 2, height: dr * 2)).fill()
         case .liquid:
             // 玻璃上的状态点：白色描边
@@ -1104,97 +1066,6 @@ final class DockView: NSView {
             NSColor(calibratedWhite: 1, alpha: 0.35).setFill()
             NSBezierPath(ovalIn: NSRect(x: dc.x - dr * 0.45, y: dc.y + dr * 0.05, width: dr * 0.7, height: dr * 0.55)).fill()
             case .classic: break
-        }
-        // Unread is shown on the menu-bar icon and in the chat panel, not as a dot on the avatar.
-        if showNames, let i = AGENTS.firstIndex(of: a) {
-            let s = slotCenter(i)
-            let at = NSPoint(x: s.x, y: s.y - (dockTheme == .island ? 22 : 24))
-            if dockTheme == .nothing {
-                drawCentered(labelText(a), at: at, font: pixelFont(12), color: labelColor())
-            } else {
-                drawCentered(labelText(a), at: at, font: labelFont(10.5), color: labelColor())
-            }
-        }
-    }
-
-    // Nothing 点阵字：把文字栅格化后按网格采样成小圆点（结果缓存，重绘不耗 CPU）
-    var dotPointCache: [String: ([NSPoint], NSSize)] = [:]
-    func drawDotLabel(_ text: String, at c: NSPoint, color: NSColor) {
-        let dots: [NSPoint]
-        let size: NSSize
-        if let cached = dotPointCache[text] { dots = cached.0; size = cached.1 } else {
-            let font = NSFont.systemFont(ofSize: 44, weight: .bold)
-            let attr = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: NSColor.black])
-            let sz = attr.size()
-            let w = max(1, Int(ceil(sz.width))) + 4, h = max(1, Int(ceil(sz.height))) + 2
-            guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: w, pixelsHigh: h, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return }
-            NSGraphicsContext.saveGraphicsState()
-            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-            attr.draw(at: NSPoint(x: 2, y: 1))
-            NSGraphicsContext.restoreGraphicsState()
-            func ink(_ x: Int, _ y: Int) -> CGFloat {
-                if x < 0 || y < 0 || x >= w || y >= h { return 0 }
-                guard let col = rep.colorAt(x: x, y: y) else { return 0 }
-                return col.alphaComponent
-            }
-            let step = 6
-            let scaleOut: CGFloat = 17.0 / 44.0
-            var pts: [NSPoint] = []
-            var y = step / 2
-            while y < h {
-                var x = step / 2
-                while x < w {
-                    var sum: CGFloat = 0; var n: CGFloat = 0
-                    for dy in -2...2 { for dx in -2...2 { sum += ink(x + dx, y + dy); n += 1 } }
-                    if sum / n > 0.30 {
-                        pts.append(NSPoint(x: CGFloat(x) * scaleOut, y: CGFloat(h - y) * scaleOut))
-                    }
-                    x += step
-                }
-                y += step
-            }
-            dots = pts
-            size = NSSize(width: CGFloat(w) * scaleOut, height: CGFloat(h) * scaleOut)
-            dotPointCache[text] = (pts, size)
-        }
-        let d: CGFloat = 1.55
-        color.setFill()
-        for p in dots {
-            let x = c.x - size.width / 2 + p.x
-            let y = c.y - size.height / 2 + p.y
-            NSBezierPath(ovalIn: NSRect(x: x - d / 2, y: y - d / 2, width: d, height: d)).fill()
-        }
-    }
-
-    // Coordinator busy: soft rotating shimmer ring
-    func drawShimmer(_ c: NSPoint, rad: CGFloat, t: TimeInterval, color: NSColor) {
-        let n = 40
-        let head = (t * 0.55).truncatingRemainder(dividingBy: 1) * 2 * .pi
-        for i in 0..<n {
-            let f = CGFloat(i) / CGFloat(n)
-            let a0 = CGFloat(head) + f * 2 * .pi
-            let glow = pow(f, 3)
-            let p = NSBezierPath()
-            p.appendArc(withCenter: c, radius: rad, startAngle: a0 * 180 / .pi, endAngle: (a0 + 2 * .pi / CGFloat(n) + 0.02) * 180 / .pi)
-            color.withAlphaComponent(0.08 + 0.75 * glow).setStroke()
-            p.lineWidth = 1.4
-            p.stroke()
-        }
-    }
-    // Agent busy: rotating gradient arc
-    func drawBusyArc(_ c: NSPoint, rad: CGFloat, t: TimeInterval, color: NSColor, phase: Double) {
-        let n = 22
-        let span = 1.9  // radians
-        let head = -((t * 1.15 + phase * 0.3).truncatingRemainder(dividingBy: 1)) * 2 * .pi
-        for i in 0..<n {
-            let f = CGFloat(i) / CGFloat(n - 1)
-            let a0 = CGFloat(head) - f * CGFloat(span)
-            let p = NSBezierPath()
-            p.appendArc(withCenter: c, radius: rad, startAngle: a0 * 180 / .pi, endAngle: (a0 - CGFloat(span) / CGFloat(n) - 0.01) * 180 / .pi, clockwise: true)
-            color.withAlphaComponent(0.95 * (1 - f) + 0.02).setStroke()
-            p.lineWidth = 1.7
-            p.lineCapStyle = .round
-            p.stroke()
         }
     }
 
@@ -1412,6 +1283,7 @@ final class ClassicDockView: NSView {
     var animRead = false
     let animDur: TimeInterval = 0.9
     var onClick: ((String) -> Void)?
+    var onAdd: (() -> Void)?
     var onDragStart: (() -> Void)?
     var onDrag: ((CGVector) -> Void)?
     var onDragEnd: ((NSPoint) -> Void)?
@@ -1421,7 +1293,11 @@ final class ClassicDockView: NSView {
     var dragging = false
     var avatars: [String: NSImage] = [:]
     var avatarLayers: [String: CALayer] = [:]
-    var glyphLayers: [String: CATextLayer] = [:]
+    var toolTipKey = ""
+    lazy var overlay = OverlayView.make(over: self) { [weak self] ctx in
+        guard let self = self else { return }
+        self.withCapsuleScale(ctx) { for a in AGENTS { self.drawDot(a) } }
+    }
     var fxLayers: [String: CALayer] = [:]
     var layerState: [String: String] = [:]
 
@@ -1511,7 +1387,7 @@ final class ClassicDockView: NSView {
             return
         }
         let p = convert(e.locationInWindow, from: nil)
-        if let a = downAgent, agent(at: p) == a { onClick?(a) }
+        if AGENTS.isEmpty { onAdd?() } else if let a = downAgent, agent(at: p) == a { onClick?(a) }
     }
 
     func withCapsuleScale(_ ctx: CGContext, _ action: () -> Void) {
@@ -1536,11 +1412,7 @@ final class ClassicDockView: NSView {
         let path = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: radius - 0.5, yRadius: radius - 0.5)
         NSColor(calibratedWhite: 0.02, alpha: 0.96).setFill()
         path.fill()
-        if !reachable {
-            NSColor(calibratedRed: 0.9, green: 0.3, blue: 0.3, alpha: 0.8).setStroke()
-        } else {
-            NSColor(calibratedWhite: 1, alpha: 0.12).setStroke()
-        }
+        NSColor(calibratedWhite: 1, alpha: 0.12).setStroke()
         path.lineWidth = 1
         path.stroke()
 
@@ -1567,6 +1439,10 @@ final class ClassicDockView: NSView {
             NSGraphicsContext.saveGraphicsState()
             clip.addClip()
             for a in AGENTS { drawAgent(a) }
+            if AGENTS.isEmpty {
+                let s = slotCenter(0)
+                drawPlus(at: NSPoint(x: s.x, y: s.y + (showNames ? 8 : 0)), label: showNames ? NSPoint(x: s.x, y: s.y - 24) : nil)
+            }
             NSGraphicsContext.restoreGraphicsState()
         }
         syncAvatarLayers()
@@ -1584,18 +1460,25 @@ final class ClassicDockView: NSView {
         let scale = window?.backingScaleFactor ?? 2
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        for gone in Array(avatarLayers.keys) where !AGENTS.contains(gone) {
+            avatarLayers.removeValue(forKey: gone)?.removeFromSuperlayer()
+            fxLayers.removeValue(forKey: gone)?.removeFromSuperlayer()
+            layerState[gone] = nil
+        }
         for (i, a) in AGENTS.enumerated() {
-            let g = agents[a] ?? Agent()
+            let g = reachable ? agents[a] ?? Agent() : Agent()
             let c = iconCenter(a)
             let rad = 16 * k
             let img = avatars[a]
             let state = "\(img != nil)-\(g.busy)-\(g.online)-\(Int(c.x * 10))-\(Int(c.y * 10))-\(edge.rawValue)"
             let host: CALayer
+            var isNew = false
             if let h = avatarLayers[a] { host = h } else {
                 host = CALayer()
                 host.masksToBounds = true
                 root.addSublayer(host)
                 avatarLayers[a] = host
+                isNew = !layerState.isEmpty
             }
             host.frame = NSRect(x: c.x - rad, y: c.y - rad, width: rad * 2, height: rad * 2)
             host.cornerRadius = rad
@@ -1604,29 +1487,11 @@ final class ClassicDockView: NSView {
             host.zPosition = 2
             if let img = img, let cg = cgImage(of: img) {
                 host.contents = cg
-                host.contentsGravity = .resizeAspectFill
-                host.opacity = g.online ? 1 : 0.72
-                glyphLayers[a]?.isHidden = true
             } else {
-                host.contents = nil
-                host.opacity = 1
-                let tl: CATextLayer
-                if let t = glyphLayers[a] { tl = t } else {
-                    tl = CATextLayer()
-                    tl.alignmentMode = .center
-                    tl.contentsScale = scale
-                    root.addSublayer(tl)
-                    glyphLayers[a] = tl
-                }
-                let glyph = agentGlyph(a)
-                tl.string = glyph
-                tl.font = NSFont.systemFont(ofSize: 16 * k, weight: .bold)
-                tl.fontSize = 16 * k
-                tl.foregroundColor = (agentColor(a)).cgColor
-                tl.frame = NSRect(x: c.x - rad, y: c.y - rad + 1 * k, width: rad * 2, height: rad * 2)
-                tl.zPosition = 3
-                tl.isHidden = false
+                host.contents = glyphImage(agentGlyph(a), color: agentColor(a), side: rad * 2).layerContents(forContentsScale: scale)
             }
+            host.contentsGravity = .resizeAspectFill
+            host.opacity = !reachable ? 0.45 : img == nil || g.online ? 1 : 0.72
 
             let fx: CALayer
             if let f = fxLayers[a] { fx = f } else {
@@ -1658,8 +1523,7 @@ final class ClassicDockView: NSView {
                     breath.duration = 2.3
                 }
                 host.add(breath, forKey: "breath")
-                glyphLayers[a]?.removeAllAnimations()
-                if img == nil { glyphLayers[a]?.add(breath, forKey: "breath") }
+                if isNew { popIn(host) }
 
                 if g.busy && busyStyle(a) == "ring" && img != nil {
                     let spin = CABasicAnimation(keyPath: "transform.rotation.z")
@@ -1707,6 +1571,23 @@ final class ClassicDockView: NSView {
             }
         }
         CATransaction.commit()
+        overlay.needsDisplay = true
+        syncToolTips()
+    }
+
+    func syncToolTips() {
+        let key = AGENTS.joined(separator: " ") + "\(dockRect)\(showNames)"
+        if key == toolTipKey { return }
+        toolTipKey = key
+        removeAllToolTips()
+        for a in AGENTS {
+            let c = iconCenter(a), r = 23 * DOCK_SCALE
+            addToolTip(NSRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2), owner: self, userData: nil)
+        }
+    }
+    @objc func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData: UnsafeMutableRawPointer?) -> String {
+        guard let a = agent(at: point) else { return "" }
+        return botToolTip(for: a, agents[a] ?? Agent(), reachable: reachable)
     }
 
     func drawCentered(_ text: String, at c: NSPoint, font: NSFont, color: NSColor) {
@@ -1727,8 +1608,21 @@ final class ClassicDockView: NSView {
         let ring = NSBezierPath(ovalIn: NSRect(x: c.x - rad - 1.5, y: c.y - rad - 1.5, width: (rad + 1.5) * 2, height: (rad + 1.5) * 2))
         tint.withAlphaComponent(g.online ? 0.45 : 0.18).setStroke()
         ring.lineWidth = 1; ring.stroke()
-        // 在线状态点：右下角，绿=在线（带柔光），红=离线
-        let red = NSColor(calibratedRed: 1.0, green: 0.27, blue: 0.30, alpha: 1)
+        if let i = AGENTS.firstIndex(of: a) {
+            let s = slotCenter(i)
+            if showNames {
+            drawCentered(displayName(a), at: NSPoint(x: s.x, y: s.y - 24), font: NSFont.systemFont(ofSize: 10.5, weight: .medium), color: NSColor(calibratedWhite: 0.88, alpha: 1))
+            }
+        }
+    }
+
+    // 在线状态点：右下角，绿=在线（带柔光），红=离线，灰=中转站未运行
+    func drawDot(_ a: String) {
+        var g = agents[a] ?? Agent()
+        if !reachable { g.online = false }
+        let c = iconCenter(a)
+        let rad: CGFloat = 16
+        let red = reachable ? NSColor(calibratedRed: 1.0, green: 0.27, blue: 0.30, alpha: 1) : NSColor(calibratedWhite: 0.5, alpha: 1)
         let green = NSColor(calibratedRed: 0.20, green: 0.90, blue: 0.45, alpha: 1)
         let dc = NSPoint(x: c.x + rad * 0.72, y: c.y - rad * 0.72)
         let dr: CGFloat = 4.2
@@ -1742,44 +1636,6 @@ final class ClassicDockView: NSView {
         NSGraphicsContext.restoreGraphicsState()
         NSColor(calibratedWhite: 1, alpha: 0.35).setFill()
         NSBezierPath(ovalIn: NSRect(x: dc.x - dr * 0.45, y: dc.y + dr * 0.05, width: dr * 0.7, height: dr * 0.55)).fill()
-        if let i = AGENTS.firstIndex(of: a) {
-            let s = slotCenter(i)
-            if showNames {
-            drawCentered(displayName(a), at: NSPoint(x: s.x, y: s.y - 24), font: NSFont.systemFont(ofSize: 10.5, weight: .medium), color: NSColor(calibratedWhite: 0.88, alpha: 1))
-            }
-        }
-    }
-
-    // Coordinator busy: soft rotating shimmer ring
-    func drawShimmer(_ c: NSPoint, rad: CGFloat, t: TimeInterval, color: NSColor) {
-        let n = 40
-        let head = (t * 0.55).truncatingRemainder(dividingBy: 1) * 2 * .pi
-        for i in 0..<n {
-            let f = CGFloat(i) / CGFloat(n)
-            let a0 = CGFloat(head) + f * 2 * .pi
-            let glow = pow(f, 3)
-            let p = NSBezierPath()
-            p.appendArc(withCenter: c, radius: rad, startAngle: a0 * 180 / .pi, endAngle: (a0 + 2 * .pi / CGFloat(n) + 0.02) * 180 / .pi)
-            color.withAlphaComponent(0.08 + 0.75 * glow).setStroke()
-            p.lineWidth = 1.4
-            p.stroke()
-        }
-    }
-    // Agent busy: rotating gradient arc
-    func drawBusyArc(_ c: NSPoint, rad: CGFloat, t: TimeInterval, color: NSColor, phase: Double) {
-        let n = 22
-        let span = 1.9  // radians
-        let head = -((t * 1.15 + phase * 0.3).truncatingRemainder(dividingBy: 1)) * 2 * .pi
-        for i in 0..<n {
-            let f = CGFloat(i) / CGFloat(n - 1)
-            let a0 = CGFloat(head) - f * CGFloat(span)
-            let p = NSBezierPath()
-            p.appendArc(withCenter: c, radius: rad, startAngle: a0 * 180 / .pi, endAngle: (a0 - CGFloat(span) / CGFloat(n) - 0.01) * 180 / .pi, clockwise: true)
-            color.withAlphaComponent(0.95 * (1 - f) + 0.02).setStroke()
-            p.lineWidth = 1.7
-            p.lineCapStyle = .round
-            p.stroke()
-        }
     }
 
     func bez(_ p0: NSPoint, _ p1: NSPoint, _ p2: NSPoint, _ p3: NSPoint, _ t: CGFloat) -> NSPoint {
@@ -2026,27 +1882,26 @@ func smartBarMenuIcon(badge: Bool) -> NSImage {
 // ---------- Smart Bar 原生聊天面板（只读，仿微信） ----------
 struct ChatMsg { var id: Int; var ts: String; var from: String; var to: String; var thread: String; var text: String }
 
-func chatName(_ a: String) -> String { displayName(a) }
-
-func parseISO(_ s: String) -> Date? {
+private let isoFormatter: ISO8601DateFormatter = {
     let f = ISO8601DateFormatter()
     f.formatOptions = [.withInternetDateTime]
-    return f.date(from: s)
-}
+    return f
+}()
+func parseISO(_ s: String) -> Date? { isoFormatter.date(from: s) }
 
 // 微信式时间：今天 HH:mm，昨天 昨天 HH:mm，一周内 星期X HH:mm，更早 yyyy年M月d日 HH:mm
 func wechatTime(_ iso: String) -> String {
     guard let d = parseISO(iso) else { return String(iso.dropFirst(11).prefix(5)) }
     let cal = Calendar.current
-    let hm = DateFormatter(); hm.dateFormat = "HH:mm"
-    if cal.isDateInToday(d) { return hm.string(from: d) }
-    if cal.isDateInYesterday(d) { return L("yesterday") + " " + hm.string(from: d) }
-    if let days = cal.dateComponents([.day], from: cal.startOfDay(for: d), to: cal.startOfDay(for: Date())).day, days < 7 {
-        let w = DateFormatter(); w.locale = Locale(identifier: resolvedLang() == "zh" ? "zh_CN" : (resolvedLang() == "fr" ? "fr_FR" : "en_US")); w.dateFormat = "EEEE"
-        return w.string(from: d) + " " + hm.string(from: d)
-    }
-    let f = DateFormatter(); f.locale = Locale(identifier: resolvedLang() == "zh" ? "zh_CN" : (resolvedLang() == "fr" ? "fr_FR" : "en_US")); f.dateFormat = resolvedLang() == "zh" ? "yyyy年M月d日 HH:mm" : "yyyy-MM-dd HH:mm"
-    return f.string(from: d)
+    let f = DateFormatter()
+    f.locale = resolvedLocale()
+    f.dateFormat = "HH:mm"
+    let time = f.string(from: d)
+    if cal.isDateInToday(d) { return time }
+    if cal.isDateInYesterday(d) { return L("yesterday") + " " + time }
+    let days = cal.dateComponents([.day], from: cal.startOfDay(for: d), to: cal.startOfDay(for: Date())).day ?? 99
+    if days < 7 { f.dateFormat = "EEEE" } else { f.setLocalizedDateFormatFromTemplate("yMMMd") }
+    return f.string(from: d) + " " + time
 }
 
 struct ChatPalette {
@@ -2054,13 +1909,30 @@ struct ChatPalette {
     var inBubble: NSColor; var inText: NSColor; var outBubble: NSColor; var outText: NSColor
     var chip: NSColor; var chipOn: NSColor; var chipOnText: NSColor; var radius: CGFloat; var material: NSVisualEffectView.Material?
     var timeText: NSColor; var timeBg: NSColor; var bubbleLine: NSColor?
+    var isDark = false
     static func current() -> ChatPalette {
         // 微信浅色：底 #EDEDED，收到白泡，发出 #95EC69
         let wxBg = NSColor(calibratedRed: 0.929, green: 0.929, blue: 0.929, alpha: 1)
         let wxGreen = NSColor(calibratedRed: 0.584, green: 0.925, blue: 0.412, alpha: 1)
-        let wxTime = NSColor(calibratedWhite: 1, alpha: 1)
         let wxTimeText = NSColor(calibratedWhite: 0.62, alpha: 1)
         let dark = NSColor(calibratedWhite: 0.10, alpha: 1)
+        // 系统为深色时用微信深色版，形状和布局不变
+        if NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua && dockTheme != .island {
+            let accent: [DockTheme: NSColor] = [
+                .raycast: NSColor(calibratedRed: 1.0, green: 0.388, blue: 0.388, alpha: 1),
+                .linear: NSColor(calibratedRed: 0.443, green: 0.49, blue: 0.91, alpha: 1),
+                .nothing: .white,
+            ]
+            let green = NSColor(calibratedRed: 0.16, green: 0.62, blue: 0.34, alpha: 1)
+            let out = dockTheme == .linear ? accent[.linear]! : dockTheme == .nothing ? NSColor.white : green
+            return ChatPalette(bg: NSColor(calibratedWhite: 0.095, alpha: 1), header: NSColor(calibratedWhite: 0.13, alpha: 1), line: NSColor(calibratedWhite: 1, alpha: 0.09),
+                               text: NSColor(calibratedWhite: 0.95, alpha: 1), sub: NSColor(calibratedWhite: 1, alpha: 0.5),
+                               inBubble: NSColor(calibratedWhite: 0.185, alpha: 1), inText: NSColor(calibratedWhite: 0.95, alpha: 1),
+                               outBubble: out, outText: dockTheme == .nothing ? .black : .white,
+                               chip: NSColor(calibratedWhite: 1, alpha: 0.10), chipOn: accent[dockTheme] ?? green, chipOnText: dockTheme == .nothing ? .black : .white,
+                               radius: [.liquid: 22, .raycast: 14, .linear: 10][dockTheme] ?? 12, material: nil,
+                               timeText: NSColor(calibratedWhite: 1, alpha: 0.45), timeBg: NSColor(calibratedWhite: 1, alpha: 0.07), bubbleLine: nil, isDark: true)
+        }
         switch dockTheme {
         case .liquid:
             return ChatPalette(bg: wxBg, header: NSColor(calibratedRed: 0.965, green: 0.965, blue: 0.965, alpha: 0.92), line: NSColor(calibratedWhite: 0, alpha: 0.08),
@@ -2076,7 +1948,7 @@ struct ChatPalette {
                                inBubble: NSColor(calibratedWhite: 0.17, alpha: 1), inText: .white,
                                outBubble: NSColor(calibratedRed: 0.24, green: 0.70, blue: 0.33, alpha: 1), outText: .white,
                                chip: NSColor(calibratedWhite: 1, alpha: 0.10), chipOn: .white, chipOnText: .black, radius: 28, material: nil,
-                               timeText: NSColor(calibratedWhite: 1, alpha: 0.45), timeBg: NSColor(calibratedWhite: 1, alpha: 0.0), bubbleLine: nil)
+                               timeText: NSColor(calibratedWhite: 1, alpha: 0.45), timeBg: NSColor(calibratedWhite: 1, alpha: 0.0), bubbleLine: nil, isDark: true)
         case .raycast:
             return ChatPalette(bg: NSColor(calibratedRed: 0.96, green: 0.96, blue: 0.96, alpha: 1), header: NSColor(calibratedRed: 0.985, green: 0.985, blue: 0.985, alpha: 1), line: NSColor(calibratedWhite: 0, alpha: 0.08),
                                text: dark, sub: NSColor(calibratedWhite: 0.45, alpha: 1),
@@ -2097,7 +1969,6 @@ struct ChatPalette {
                                timeText: wxTimeText, timeBg: NSColor(calibratedWhite: 0.86, alpha: 1), bubbleLine: nil)
         default:
             // 曜石黑：微信浅色样式
-            _ = wxTime
             return ChatPalette(bg: wxBg, header: NSColor(calibratedRed: 0.969, green: 0.969, blue: 0.969, alpha: 1), line: NSColor(calibratedWhite: 0, alpha: 0.08),
                                text: dark, sub: NSColor(calibratedWhite: 0.5, alpha: 1),
                                inBubble: .white, inText: dark, outBubble: wxGreen, outText: dark,
@@ -2136,25 +2007,23 @@ final class ChatPanelController: NSObject {
     var chipScroll = NSScrollView()
     var scroll = NSScrollView()
     var doc = FlippedView()
-    var emptyLabel = NSTextField(labelWithString: L("emptyChat"))
-    var loadingLabel = NSTextField(labelWithString: "")
+    /// Shown instead of messages: a symbol, a headline, one sentence, and sometimes a button.
+    var notice = NSStackView()
     var messages: [ChatMsg] = []      // ascending by id
     var filter: String? = nil
     var hasMore = true
     var loadingOlder = false
     var timer: Timer?
-    var avatars: [String: NSImage] = [:]
     var palette = ChatPalette.current()
-    let base: String
-    let token: String
-    var statusProvider: (() -> Agent)?
+    var statusProvider: (() -> (Agent, Bool))?
+    var isLost = false
     var onClose: (() -> Void)?
     let W: CGFloat = 420, H: CGFloat = 600
     let headerH: CGFloat = 64, chipH: CGFloat = 36
-    var lastSignature = ""
+    private var loaded = false
 
-    init(agent: String, base: String, token: String) {
-        self.agent = agent; self.base = base; self.token = token
+    init(agent: String) {
+        self.agent = agent
         super.init()
     }
 
@@ -2167,6 +2036,7 @@ final class ChatPanelController: NSObject {
         win.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         win.isReleasedWhenClosed = false
         win.hidesOnDeactivate = false
+        win.appearance = NSAppearance(named: palette.isDark ? .darkAqua : .aqua)
 
         root = NSView(frame: NSRect(x: 0, y: 0, width: W, height: H))
         root.wantsLayer = true
@@ -2195,15 +2065,17 @@ final class ChatPanelController: NSObject {
         root.addSubview(header)
         headerAvatar.frame = NSRect(x: 16, y: 14, width: 36, height: 36)
         headerAvatar.wantsLayer = true
-        headerAvatar.layer?.cornerRadius = 6
+        headerAvatar.layer?.cornerRadius = dockTheme.squareAvatars ? 8 : 18
         headerAvatar.layer?.masksToBounds = true
+        headerAvatar.layer?.borderWidth = palette.isDark ? 1 : 0
+        headerAvatar.layer?.borderColor = NSColor(calibratedWhite: 1, alpha: 0.14).cgColor
         headerAvatar.imageScaling = .scaleAxesIndependently
-        headerAvatar.image = avatarImage(agent)
+        headerAvatar.image = faceImage(agent)
         header.addSubview(headerAvatar)
         titleLabel.frame = NSRect(x: 62, y: 33, width: W - 110, height: 20)
         titleLabel.font = NSFont.systemFont(ofSize: 14, weight: .semibold)
         titleLabel.textColor = palette.text
-        titleLabel.stringValue = chatName(agent)
+        titleLabel.stringValue = displayName(agent)
         header.addSubview(titleLabel)
         busyDot.frame = NSRect(x: 62, y: 17, width: 7, height: 7)
         busyDot.wantsLayer = true
@@ -2217,6 +2089,8 @@ final class ChatPanelController: NSObject {
         header.addSubview(statusLabel)
         let close = NSButton(title: "", target: self, action: #selector(closeAction))
         close.isBordered = false
+        close.focusRingType = .none
+        close.refusesFirstResponder = true
         close.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: L("close"))
         close.contentTintColor = palette.sub
         close.frame = NSRect(x: W - 38, y: headerH - 38, width: 24, height: 24)
@@ -2246,12 +2120,12 @@ final class ChatPanelController: NSObject {
         doc.frame = NSRect(x: 0, y: 0, width: W, height: bodyH)
         scroll.documentView = doc
         root.addSubview(scroll)
-        emptyLabel.frame = NSRect(x: 0, y: bodyH / 2 - 10, width: W, height: 20)
-        emptyLabel.alignment = .center
-        emptyLabel.textColor = palette.sub
-        emptyLabel.font = NSFont.systemFont(ofSize: 12)
-        emptyLabel.isHidden = true
-        root.addSubview(emptyLabel)
+        notice.orientation = .vertical
+        notice.spacing = 5
+        notice.edgeInsets = NSEdgeInsets(top: 0, left: 44, bottom: 0, right: 44)
+        notice.frame = NSRect(x: 0, y: (bodyH - 170) / 2, width: W, height: 170)
+        notice.isHidden = true
+        root.addSubview(notice)
         scroll.contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
 
@@ -2259,28 +2133,46 @@ final class ChatPanelController: NSObject {
         rebuildChips()
     }
 
-    func avatarImage(_ a: String) -> NSImage? {
-        if let i = avatars[a] { return i }
-        let p = DIR + "/avatars/" + a + ".png"
-        if let img = NSImage(contentsOfFile: p) { avatars[a] = img; return img }
-        // 没有头像：用名字首字生成圆形占位
-        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 144, pixelsHigh: 144, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-        rep.size = NSSize(width: 72, height: 72)
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-        let r = NSRect(x: 0, y: 0, width: 72, height: 72)
-        (agentColor(a)).setFill()
-        NSBezierPath(ovalIn: r).fill()
-        let t = String(chatName(a).prefix(1))
-        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 32, weight: .semibold), .foregroundColor: NSColor.white]
-        let str = NSAttributedString(string: t, attributes: attrs)
-        let sz = str.size()
-        str.draw(at: NSPoint(x: (r.width - sz.width) / 2, y: (r.height - sz.height) / 2))
-        NSGraphicsContext.restoreGraphicsState()
-        let img = NSImage(size: NSSize(width: 72, height: 72))
-        img.addRepresentation(rep)
-        avatars[a] = img
-        return img
+    private func showNotice(_ symbol: String, _ title: String, _ note: String, button: String? = nil) {
+        notice.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        let icon = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage())
+        icon.symbolConfiguration = .init(pointSize: 30, weight: .regular)
+        icon.contentTintColor = palette.sub
+        let head = NSTextField(labelWithString: title)
+        head.font = .systemFont(ofSize: 15, weight: .semibold)
+        head.textColor = palette.text
+        let body = NSTextField(wrappingLabelWithString: note)
+        body.font = .systemFont(ofSize: 12)
+        body.textColor = palette.sub
+        body.alignment = .center
+        body.isSelectable = false
+        [icon, head, body].forEach(notice.addArrangedSubview)
+        notice.setCustomSpacing(10, after: icon)
+        if let button = button {
+            let b = NSButton(title: button, target: self, action: #selector(openHub))
+            b.bezelStyle = .rounded
+            b.controlSize = .large
+            notice.setCustomSpacing(14, after: body)
+            notice.addArrangedSubview(b)
+        }
+        notice.isHidden = false
+    }
+
+    @objc private func openHub() {
+        close()
+        SettingsWindow.shared.show(.hub)
+    }
+
+    private func updateNotice() {
+        if !messages.isEmpty {
+            notice.isHidden = true
+        } else if isLost {
+            showNotice("moon.zzz", L("chat.lost"), L("chat.lost.note"), button: L("chat.start"))
+        } else if loaded {
+            showNotice("bubble.left.and.bubble.right", L("chat.empty"), L("chat.empty.note", displayName(agent)))
+        } else {
+            notice.isHidden = true
+        }
     }
 
     func show() {
@@ -2302,12 +2194,20 @@ final class ChatPanelController: NSObject {
     }
 
     func updateStatus() {
-        let g = statusProvider?() ?? Agent()
-        var parts: [String] = []
-        parts.append(g.online ? L("online") : L("offline"))
-        if !g.lastSeen.isEmpty { parts.append(L("lastActive") + " " + String(g.lastSeen.dropFirst(11).prefix(5))) }
-        if g.busy { parts.append(L("busy")) }
-        if g.unread > 0 { parts.append(L("unread") + " \(g.unread)") }
+        let (g, reachable) = statusProvider?() ?? (Agent(), false)
+        if isLost == reachable {
+            isLost = !reachable
+            updateNotice()
+        }
+        var parts = [!reachable ? L("chat.lost") : g.online ? L("online") : L("offline")]
+        if let seen = parseISO(g.lastSeen) {
+            let f = DateFormatter()
+            f.dateFormat = "HH:mm"
+            if reachable && !g.online { parts.append(L("chat.active", Calendar.current.isDateInToday(seen) ? f.string(from: seen) : wechatTime(g.lastSeen))) }
+        }
+        if g.busy { parts.append(g.detail.isEmpty ? L("busy") : L("busy") + " · " + g.detail) }
+        if g.unread > 0 { parts.append(L("chat.unread", g.unread)) }
+        titleLabel.stringValue = displayName(agent)
         statusLabel.stringValue = parts.joined(separator: " · ")
         busyDot.isHidden = !g.busy
         statusLabel.frame.origin.x = g.busy ? 74 : 62
@@ -2317,36 +2217,31 @@ final class ChatPanelController: NSObject {
             busyDot.layer?.add(a, forKey: "pulse")
         }
         if !g.busy { busyDot.layer?.removeAnimation(forKey: "pulse") }
-        headerAvatar.image = avatarImage(agent)
+        headerAvatar.image = faceImage(agent)
     }
 
     // ---------- data ----------
     func fetch(limit: Int, before: Int?, done: @escaping ([ChatMsg]?) -> Void) {
-        var url = base + "/api/feed?a=" + agent + "&limit=\(limit)"
-        if let b = filter { url += "&b=" + b }
-        if let bf = before { url += "&before=\(bf)" }
-        guard let u = URL(string: url) else { done(nil); return }
-        var req = URLRequest(url: u); req.timeoutInterval = 6
-        req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
-        URLSession.shared.dataTask(with: req) { data, resp, err in
-            guard let data = data, let r = resp as? HTTPURLResponse, r.statusCode == 200,
-                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let feed = obj["feed"] as? [[String: Any]] else { DispatchQueue.main.async { done(nil) }; return }
-            var out: [ChatMsg] = []
-            for m in feed {
-                guard let id = m["id"] as? Int else { continue }
-                out.append(ChatMsg(id: id, ts: m["ts"] as? String ?? "", from: m["from"] as? String ?? "", to: m["to"] as? String ?? "",
-                                   thread: m["thread"] as? String ?? "", text: m["text"] as? String ?? ""))
-            }
-            out.sort { $0.id < $1.id }
-            DispatchQueue.main.async { done(out) }
-        }.resume()
+        var path = "/api/feed?a=\(agent)&limit=\(limit)"
+        if let b = filter { path += "&b=" + b }
+        if let bf = before { path += "&before=\(bf)" }
+        let asked = filter
+        Task { @MainActor in
+            let feed = (try? await HubClient.current.object("GET", path))?["feed"] as? [[String: Any]]
+            guard asked == filter else { return } // another person was picked in the meantime
+            done(feed?.compactMap { m in
+                guard let id = m["id"] as? Int else { return nil }
+                return ChatMsg(id: id, ts: m["ts"] as? String ?? "", from: m["from"] as? String ?? "", to: m["to"] as? String ?? "",
+                               thread: m["thread"] as? String ?? "", text: m["text"] as? String ?? "")
+            }.sorted { $0.id < $1.id })
+        }
     }
 
     func loadLatest(initial: Bool) {
         fetch(limit: 50, before: nil) { [weak self] got in
             guard let self = self, let got = got else { return }
-            if initial {
+            if initial || !self.loaded {
+                self.loaded = true
                 self.messages = got
                 self.hasMore = got.count >= 50
                 self.rebuildChips()
@@ -2398,27 +2293,29 @@ final class ChatPanelController: NSObject {
     }
 
     // ---------- chips ----------
+    private var partners: [String] = []
     func counterparts() -> [String] {
-        var set: [String] = []
         for m in messages {
             let other = m.from == agent ? m.to : m.from
-            if other != agent && !set.contains(other) { set.append(other) }
+            if other != agent && !partners.contains(other) { partners.append(other) }
         }
-        return set
+        return partners
     }
     func rebuildChips() {
         chipBar.subviews.forEach { $0.removeFromSuperview() }
         var x: CGFloat = 12
         var rowY: CGFloat = 7
-        let items: [(String, String?)] = [(L("all"), nil)] + counterparts().map { (chatName($0), $0) }
+        let items: [(String, String?)] = [(L("chat.all"), nil)] + counterparts().map { (displayName($0), $0) }
         for (title, key) in items {
             let b = ChipButton(title: title, target: self, action: #selector(chipTapped(_:)))
             b.key = key ?? ""
             b.isBordered = false
+            b.focusRingType = .none
+            b.refusesFirstResponder = true
             b.wantsLayer = true
             let on = (key == filter)
             b.font = NSFont.systemFont(ofSize: 11, weight: on ? .semibold : .regular)
-            let w = CGFloat(title.count) * 12 + 20
+            let w = ceil((title as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 11, weight: .semibold)]).width) + 26
             if x + w > W - 12 { x = 12; rowY += 26 }
             b.frame = NSRect(x: x, y: rowY, width: w, height: 22)
             b.layer?.cornerRadius = 11
@@ -2435,7 +2332,7 @@ final class ChatPanelController: NSObject {
     }
     @objc func chipTapped(_ sender: ChipButton) {
         filter = sender.key.isEmpty ? nil : sender.key
-        messages = []
+        // The chips stay as they are until the new messages arrive, so nothing jumps around.
         hasMore = true
         rebuildChips()
         loadLatest(initial: true)
@@ -2445,7 +2342,7 @@ final class ChatPanelController: NSObject {
     func render(scrollToBottom: Bool, keepTop: Bool) {
         doc.subviews.forEach { $0.removeFromSuperview() }
         let list = messages
-        emptyLabel.isHidden = !list.isEmpty
+        updateNotice()
         let pad: CGFloat = 14
         let avatarS: CGFloat = 36
         let gap: CGFloat = 8
@@ -2479,14 +2376,14 @@ final class ChatPanelController: NSObject {
             let outgoing = m.from == agent
             var nameH: CGFloat = 0
             if !outgoing {
-                let n = NSTextField(labelWithString: chatName(m.from) + (m.to != agent ? " → " + chatName(m.to) : ""))
+                let n = NSTextField(labelWithString: displayName(m.from) + (m.to != agent ? " → " + displayName(m.to) : ""))
                 n.font = NSFont.systemFont(ofSize: 11)
                 n.textColor = palette.sub
                 n.frame = NSRect(x: pad + avatarS + gap + tail + 2, y: y, width: 260, height: 14)
                 doc.addSubview(n)
                 nameH = 17
             } else if m.to != agent {
-                let n = NSTextField(labelWithString: L("sentTo") + " " + chatName(m.to))
+                let n = NSTextField(labelWithString: L("chat.to", displayName(m.to)))
                 n.font = NSFont.systemFont(ofSize: 11)
                 n.textColor = palette.sub
                 n.alignment = .right
@@ -2532,7 +2429,7 @@ final class ChatPanelController: NSObject {
             doc.addSubview(bubble)
 
             let av = AvatarTile(frame: NSRect(x: outgoing ? W - pad - avatarS : pad, y: y, width: avatarS, height: avatarS))
-            av.image = avatarImage(m.from)
+            av.image = faceImage(m.from)
             doc.addSubview(av)
 
             y += bh + 3
@@ -2557,11 +2454,12 @@ final class ChatPanelController: NSObject {
     }
 }
 
-// 聊天气泡旁的头像：自己绘制圆角方图（NSImageView 在翻转视图里不显示）
+// 聊天气泡旁的头像：形状与状态条一致（NSImageView 在翻转视图里不显示，所以自己绘制）
 final class AvatarTile: NSView {
     var image: NSImage?
     override func draw(_ dirty: NSRect) {
-        let path = NSBezierPath(roundedRect: bounds, xRadius: 5, yRadius: 5)
+        let r = dockTheme.squareAvatars ? 7 : bounds.width / 2
+        let path = NSBezierPath(roundedRect: bounds, xRadius: r, yRadius: r)
         NSGraphicsContext.saveGraphicsState()
         path.addClip()
         if let img = image {
@@ -2571,6 +2469,11 @@ final class AvatarTile: NSView {
             bounds.fill()
         }
         NSGraphicsContext.restoreGraphicsState()
+        if effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua {
+            let edge = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: r - 0.5, yRadius: r - 0.5)
+            NSColor(calibratedWhite: 1, alpha: 0.14).setStroke()
+            edge.stroke()
+        }
     }
 }
 
@@ -2606,93 +2509,74 @@ final class BubbleView: NSView {
     }
 }
 
-final class App: NSObject, NSApplicationDelegate {
+final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     var panel: DockPanel!
     var view: DockView!
     var classicView: ClassicDockView!
     var themeContainer: NSView!
     var shownClassic: Bool? = nil
-    var info: NSPanel?
     var statusItem: NSStatusItem!
     var menuBadgeOn = false
-    var pollTimer: Timer?
     var animTimer: Timer?
     var lifeTimer: Timer?
     var lifeInterval: TimeInterval = 0
-    var lastSeenId = 0
+    var lastSeenId = -1
     var queue: [Msg] = []
     var known: [Int: Msg] = [:]
-    var token: String { BarConfig.shared.token }
-    var goodBase: String? = nil
     var placement = DockPlacement(edge: .right, center: .zero, screenID: "")
     var dragStartCenter = NSPoint.zero
+    var isDragging = false
     var defaults: UserDefaults = .standard
-    var bases: [String] { [BarConfig.shared.hubURL] }
+    let model = AppModel.shared
+    var shownPeople: [Participant] = []
 
     func applicationDidFinishLaunching(_ n: Notification) {
+        model.readPreferences()
+        NSApp.mainMenu = makeMainMenu()
         setupPanel()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.title = ""
         statusItem.button?.image = smartBarMenuIcon(badge: false)
         statusItem.button?.imagePosition = .imageOnly
         statusItem.button?.toolTip = "Smart Bar"
-        statusItem.menu = buildMenu(header: true)
+        statusItem.button?.setAccessibilityLabel("Smart Bar")
+        let menu = NSMenu()
+        menu.delegate = self
+        statusItem.menu = menu
 
-        BarConfig.shared.reload()
-        loadLangOverride(defaults: defaults)
-        loadAppearance()
-        reposition()
-        poll()
-        pollTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in BarConfig.shared.reload(); self?.poll(); self?.reloadAppearanceIfChanged() }
-        pollTimer?.tolerance = 0.5
-        loadCachedAvatars()
+        model.onStatus = { [weak self] status in self?.apply(status) }
+        model.onLost = { [weak self] in self?.hubLost() }
+        model.onLook = { [weak self] in self?.appearanceChanged() }
+        ChatOpener.show = { [weak self] id in self?.showChat(id) }
+        PairingPrompt.shared.begin()
+        model.begin()
         updateLifeTimer()
+        greet()
     }
 
-    // ---------- avatars ----------
-    let avatarDir = DIR + "/avatars"
-    var avatarLoadedV: [String: Int] = [:]
-    var avatarFetching: Set<String> = []
-    func loadCachedAvatars() {
-        try? FileManager.default.createDirectory(atPath: avatarDir, withIntermediateDirectories: true)
-        for a in AGENTS {
-            let p = avatarDir + "/" + a + ".png"
-            if let img = NSImage(contentsOfFile: p) {
-                view.avatars[a] = img
-                let v = (try? FileManager.default.attributesOfItem(atPath: avatarDir + "/" + a + ".v")) != nil ? Int(readFile(avatarDir + "/" + a + ".v")) ?? -1 : -1
-                avatarLoadedV[a] = v
-            }
+    /// Someone who already has bots knows the app. Everyone else gets the welcome.
+    func greet() {
+        guard model.isFirstLaunch else { return }
+        if AGENTS.isEmpty { SettingsWindow.shared.show(.bots, sheet: .welcome) } else { model.finishWelcome() }
+    }
+
+    /// Opening the app again from Finder or Launchpad is how people look for its settings.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        SettingsWindow.shared.show()
+        return true
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        model.end()
+        // Version 1.0 had macOS restart the bar whenever it quit.
+        if LegacyInstall.exists(LegacyInstall.bar) {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+            p.arguments = ["bootout", "gui/\(getuid())/\(LegacyInstall.bar)"]
+            try? p.run()
         }
     }
-    func syncAvatars(_ agents: [String: [String: Any]], base: String) {
-        for a in AGENTS {
-            guard let v = agents[a] else { continue }
-            let has = v["avatar"] as? Bool ?? false
-            let ver = v["avatar_v"] as? Int ?? 0
-            if !has {
-                if view.avatars[a] != nil { view.avatars[a] = nil; view.needsDisplay = true }
-                continue
-            }
-            if view.avatars[a] != nil && avatarLoadedV[a] == ver { continue }
-            if avatarFetching.contains(a) { continue }
-            avatarFetching.insert(a)
-            guard let url = URL(string: base + "/avatar/" + a) else { avatarFetching.remove(a); continue }
-            var req = URLRequest(url: url); req.timeoutInterval = 8
-            req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
-            URLSession.shared.dataTask(with: req) { data, resp, err in
-                DispatchQueue.main.async {
-                    self.avatarFetching.remove(a)
-                    guard let data = data, let r = resp as? HTTPURLResponse, r.statusCode == 200, let img = NSImage(data: data) else { return }
-                    try? data.write(to: URL(fileURLWithPath: self.avatarDir + "/" + a + ".png"))
-                    try? String(ver).write(toFile: self.avatarDir + "/" + a + ".v", atomically: true, encoding: .utf8)
-                    self.avatarLoadedV[a] = ver
-                    self.view.avatars[a] = img
-                    self.view.needsDisplay = true
-                }
-            }.resume()
-        }
-    }
+
     // 动画节拍：有火箭动画时由 animTimer 以 60fps 重绘；否则忙碌 30fps，全空闲 12fps 呼吸
     func updateLifeTimer() {
         lifeTimer?.invalidate(); lifeTimer = nil
@@ -2704,14 +2588,19 @@ final class App: NSObject, NSApplicationDelegate {
         }
     }
 
+    private var isSwitching = false
     func syncClassicView(redraw: Bool = true) {
-        guard view != nil, panel != nil, themeContainer != nil else { return }
+        // Replacing the content view makes AppKit redraw it, which would end up here again.
+        guard !isSwitching, view != nil, panel != nil, themeContainer != nil else { return }
+        isSwitching = true
+        defer { isSwitching = false }
         let isClassic = dockTheme == .classic
         let changed = shownClassic != isClassic
         if isClassic {
             if classicView == nil {
                 classicView = ClassicDockView(frame: NSRect(origin: .zero, size: panel.frame.size))
                 classicView.onClick = view.onClick
+                classicView.onAdd = view.onAdd
                 classicView.onDragStart = view.onDragStart
                 classicView.onDrag = view.onDrag
                 classicView.onDragEnd = view.onDragEnd
@@ -2735,12 +2624,12 @@ final class App: NSObject, NSApplicationDelegate {
             c.animTo = view.animTo
             c.animRead = view.animRead
             c.avatars = view.avatars
+            c.overlay.needsDisplay = true
             if redraw || changed { c.needsDisplay = true }
         } else if changed {
             if let c = classicView {
                 c.layer?.removeAllAnimations()
                 for l in Array(c.avatarLayers.values) { stopBarAnimations(l) }
-                for l in Array(c.glyphLayers.values) { stopBarAnimations(l) }
                 for l in Array(c.fxLayers.values) { stopBarAnimations(l) }
                 c.layerState.removeAll()
             }
@@ -2771,14 +2660,17 @@ final class App: NSObject, NSApplicationDelegate {
         panel.isMovable = false
         panel.becomesKeyOnlyIfNeeded = true
         panel.acceptsMouseMovedEvents = true
+        panel.allowsToolTipsWhenApplicationIsInactive = true
         // Dynamic Island 悬停放大：全局鼠标移动也能收到（面板不激活时 tracking area 可能不回调）
         NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved]) { [weak self] _ in self?.view.updateIslandHoverFromMouse() }
         NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved]) { [weak self] e in self?.view.updateIslandHoverFromMouse(); return e }
         view = DockView(frame: NSRect(x: 0, y: 0, width: WIN_SIZE, height: WIN_SIZE))
-        view.onClick = { [weak self] a in self?.showInfo(a) }
+        view.onClick = { [weak self] a in self?.showChat(a) }
+        view.onAdd = { SettingsWindow.shared.show(.bots, sheet: AppModel.shared.isRunning ? .addBot : nil) }
         view.onDragStart = { [weak self] in
             guard let self = self else { return }
-            self.closeInfo()
+            self.closeChat()
+            self.isDragging = true
             self.dragStartCenter = self.placement.center
         }
         view.onDrag = { [weak self] d in
@@ -2792,7 +2684,6 @@ final class App: NSObject, NSApplicationDelegate {
         container.addSubview(view)
         themeContainer = container
         panel.contentView = container
-        loadAppearance()
         view.onInvalidate = { [weak self] in self?.syncClassicView(redraw: true) }
         reposition()
         syncClassicView()
@@ -2828,6 +2719,7 @@ final class App: NSObject, NSApplicationDelegate {
     }
 
     func finishDrag(mouse: NSPoint) {
+        isDragging = false
         let screens = currentScreens()
         guard !screens.isEmpty else { return }
         let p = snapDock(capsule: capsuleOnScreen, mouse: mouse, screens: screens)
@@ -2841,44 +2733,35 @@ final class App: NSObject, NSApplicationDelegate {
         applyPlacement(loadPlacement(screens: screens, defaults: defaults))
     }
 
-    // ---------- polling ----------
-    func poll() {
-        let list = goodBase != nil ? [goodBase!] + bases.filter { $0 != goodBase! } : bases
-        tryBases(list, 0)
+    // ---------- what the hub says ----------
+    func hubLost() {
+        guard view.reachable else { return }
+        view.reachable = false
+        view.layerState.removeAll()
+        classicView?.layerState.removeAll()
+        view.needsDisplay = true
+        chat?.updateStatus()
     }
-    func tryBases(_ list: [String], _ i: Int) {
-        if i >= list.count { DispatchQueue.main.async { if self.view.reachable { self.view.reachable = false; self.view.needsDisplay = true } }; return }
-        guard let url = URL(string: list[i] + "/status") else { tryBases(list, i + 1); return }
-        var req = URLRequest(url: url); req.timeoutInterval = 4
-        req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
-        URLSession.shared.dataTask(with: req) { data, resp, err in
-            guard let data = data, let r = resp as? HTTPURLResponse, r.statusCode == 200,
-                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { self.tryBases(list, i + 1); return }
-            if let pu = obj["public_url"] as? String, !pu.isEmpty, pu != readFile(DIR + "/public_url") { try? pu.write(toFile: DIR + "/public_url", atomically: true, encoding: .utf8) }
-            DispatchQueue.main.async { self.goodBase = list[i]; self.apply(obj) }
-        }.resume()
-    }
+
     func apply(_ obj: [String: Any]) {
         let before = view.agents
         let wasReachable = view.reachable
         view.reachable = true
-        if let a = obj["agents"] as? [String: [String: Any]] {
-            for (k, v) in a {
-                var g = Agent()
-                g.online = v["online"] as? Bool ?? false
-                g.busy = v["busy"] as? Bool ?? false
-                g.avatar = v["avatar"] as? Bool ?? false
-                g.avatarV = v["avatar_v"] as? Int ?? 0
-                g.unread = v["unread"] as? Int ?? 0
-                g.queued = v["queued"] as? Int ?? 0
-                g.sent = v["sent_today"] as? Int ?? 0
-                g.recv = v["recv_today"] as? Int ?? 0
-                g.wakes = v["wakes_today"] as? Int
-                g.cap = v["wake_cap"] as? Int
-                g.lastMsg = v["last_msg"] as? String ?? ""
-                g.lastSeen = v["last_seen"] as? String ?? ""
-                view.agents[k] = g
-            }
+        var now: [String: Agent] = [:]
+        for (id, v) in obj["agents"] as? [String: [String: Any]] ?? [:] {
+            now[id] = Agent(
+                busy: v["busy"] as? Bool ?? false, online: v["online"] as? Bool ?? false, unread: v["unread"] as? Int ?? 0,
+                detail: v["detail"] as? String ?? "", lastSeen: v["last_seen"] as? String ?? ""
+            )
+        }
+        view.agents = now
+        let people = BarConfig.shared.participants
+        if people != shownPeople && !isDragging {
+            let sameBots = shownPeople.filter(\.showOnBar).map(\.id) == AGENTS
+            shownPeople = people
+            // The bar grows or shrinks with the number of bots.
+            if !sameBots { reposition() }
+            view.needsDisplay = true
         }
         if let recent = obj["recent"] as? [[String: Any]] {
             var msgs: [Msg] = []
@@ -2888,12 +2771,15 @@ final class App: NSObject, NSApplicationDelegate {
                 msgs.append(m)
             }
             msgs.sort { $0.id < $1.id }
-            if lastSeenId == 0 { lastSeenId = msgs.last?.id ?? 0 }
+            // Only messages from now on fly across the screen. A hub that starts over counts from one again.
+            if lastSeenId < 0 || (msgs.last?.id ?? 0) < lastSeenId { lastSeenId = msgs.last?.id ?? 0; known = [:] }
             for m in msgs {
                 if m.id > lastSeenId { queue.append(m); lastSeenId = m.id }
                 else if let old = known[m.id], !old.read && m.read, view.animating, view.animFrom == m.from { view.animRead = true }
                 known[m.id] = m
             }
+            let recentIds = Set(msgs.map(\.id))
+            known = known.filter { recentIds.contains($0.key) || $0.key == animMsgId }
             // update read state of currently animating message
             if view.animating, let cur = animMsgId, let k = known[cur], k.read { view.animRead = true }
             startNextIfIdle()
@@ -2904,9 +2790,8 @@ final class App: NSObject, NSApplicationDelegate {
             menuBadgeOn = unreadAny
             statusItem.button?.image = smartBarMenuIcon(badge: unreadAny)
         }
-        if let a = obj["agents"] as? [String: [String: Any]] { syncAvatars(a, base: goodBase ?? bases[0]) }
         updateLifeTimer()
-        refreshInfo()
+        chat?.updateStatus()
     }
 
     var animMsgId: Int? = nil
@@ -2933,19 +2818,13 @@ final class App: NSObject, NSApplicationDelegate {
         view.needsDisplay = true
     }
 
-    // ---------- click panel ----------
-    var infoAgent: String? = nil
-    var infoText: NSTextField?
+    // ---------- chats ----------
     var chat: ChatPanelController?
     var chatMonitors: [Any] = []
-    func showInfo(_ a: String) {
-        showChat(a)
-    }
     func showChat(_ a: String) {
-        if chat?.agent == a { closeInfo(); return }
-        closeInfo()
-        infoAgent = a
-        let c = ChatPanelController(agent: a, base: goodBase ?? bases[0], token: token)
+        if chat?.agent == a { closeChat(); return }
+        closeChat()
+        let c = ChatPanelController(agent: a)
         let w = c.W, h = c.H
         let r = panel.frame
         let capsule = capsuleOnScreen
@@ -2965,7 +2844,7 @@ final class App: NSObject, NSApplicationDelegate {
             o.x = clamp(o.x, v.minX + 4, v.maxX - w - 4)
             o.y = clamp(o.y, v.minY + 4, v.maxY - h - 4)
         }
-        c.statusProvider = { [weak self] in self?.view.agents[a] ?? Agent() }
+        c.statusProvider = { [weak self] in self.map { ($0.view.agents[a] ?? Agent(), $0.view.reachable) } ?? (Agent(), false) }
         c.build(at: o)
         chat = c
         c.show()
@@ -2974,234 +2853,148 @@ final class App: NSObject, NSApplicationDelegate {
     func installChatMonitors() {
         removeChatMonitors()
         let mask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown]
-        if let g = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] _ in self?.closeInfo() }) { chatMonitors.append(g) }
+        if let g = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] _ in self?.closeChat() }) { chatMonitors.append(g) }
         if let l = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { [weak self] e in
             guard let self = self, let c = self.chat else { return e }
             if e.window === c.win || e.window === self.panel { return e }
-            self.closeInfo()
+            self.closeChat()
             return e
         }) { chatMonitors.append(l) }
         if let k = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { [weak self] e in
-            if e.keyCode == 53, self?.chat != nil { self?.closeInfo(); return nil }
+            if e.keyCode == 53, self?.chat != nil { self?.closeChat(); return nil }
             return e
         }) { chatMonitors.append(k) }
         if let gk = NSEvent.addGlobalMonitorForEvents(matching: .keyDown, handler: { [weak self] e in
-            if e.keyCode == 53 { self?.closeInfo() }
+            if e.keyCode == 53 { self?.closeChat() }
         }) { chatMonitors.append(gk) }
     }
     func removeChatMonitors() {
         for m in chatMonitors { NSEvent.removeMonitor(m) }
         chatMonitors = []
     }
-    func showInfoOld(_ a: String) {
-        if infoAgent == a { closeInfo(); return }
-        closeInfo()
-        infoAgent = a
-        let w: CGFloat = 250, h: CGFloat = 150
-        let r = panel.frame
-        let capsule = capsuleOnScreen
-        let ic = view.iconCenter(a)
-        let icon = NSPoint(x: r.minX + ic.x, y: r.minY + ic.y)
-        var o = NSPoint.zero
-        switch placement.edge {
-        case .left: o = NSPoint(x: capsule.maxX + 10, y: icon.y - h / 2)
-        case .right, .floating: o = NSPoint(x: capsule.minX - w - 10, y: icon.y - h / 2)
-        case .top: o = NSPoint(x: icon.x - w / 2, y: capsule.minY - h - 10)
-        case .bottom: o = NSPoint(x: icon.x - w / 2, y: capsule.maxY + 10)
-        }
-        let screens = currentScreens()
-        if let s = screens.first(where: { $0.id == placement.screenID }) ?? screens.first {
-            let v = s.visible
-            if placement.edge == .floating && o.x < v.minX { o.x = capsule.maxX + 10 }
-            o.x = clamp(o.x, v.minX + 4, v.maxX - w - 4)
-            o.y = clamp(o.y, v.minY + 4, v.maxY - h - 4)
-        }
-        let ip = NSPanel(contentRect: NSRect(origin: o, size: NSSize(width: w, height: h)), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        ip.isOpaque = false; ip.backgroundColor = .clear; ip.hasShadow = true
-        ip.level = .statusBar
-        ip.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        let bg = NSView(frame: NSRect(x: 0, y: 0, width: w, height: h))
-        bg.wantsLayer = true
-        bg.layer?.backgroundColor = NSColor(calibratedWhite: 0.05, alpha: 0.96).cgColor
-        bg.layer?.cornerRadius = 14
-        let tf = NSTextField(wrappingLabelWithString: "")
-        tf.frame = NSRect(x: 14, y: 44, width: w - 28, height: h - 56)
-        tf.textColor = .white
-        tf.font = NSFont.systemFont(ofSize: 12)
-        bg.addSubview(tf)
-        infoText = tf
-        let b1 = NSButton(title: L("dashboard"), target: self, action: #selector(openDash))
-        b1.bezelStyle = .rounded; b1.frame = NSRect(x: 10, y: 8, width: 100, height: 28)
-        let b2 = NSButton(title: L("close"), target: self, action: #selector(closeInfoAction))
-        b2.bezelStyle = .rounded; b2.frame = NSRect(x: w - 90, y: 8, width: 76, height: 28)
-        bg.addSubview(b1); bg.addSubview(b2)
-        ip.contentView = bg
-        ip.orderFrontRegardless()
-        info = ip
-        refreshInfo()
-    }
-    func refreshInfo() {
-        chat?.updateStatus()
-        guard let a = infoAgent, let tf = infoText else { return }
-        let g = view.agents[a] ?? Agent()
-        var s = "\(displayName(a))  \(g.online ? L("online") : L("offline"))"
-        if !g.lastSeen.isEmpty { s += "\n" + L("lastActive") + " \(g.lastSeen.dropFirst(11).prefix(8))" }
-        s += "\n" + L("unread") + " \(g.unread)"
-        s += "\n\(g.sent) / \(g.recv)"
-        s += "\n" + (g.lastMsg.isEmpty ? L("emptyChat") : String(g.lastMsg.prefix(60)))
-        tf.stringValue = s
-    }
-    func closeInfo() {
-        if let c = chat { chat = nil; c.close() }
+
+    func closeChat() {
+        guard let c = chat else { return }
+        chat = nil
         removeChatMonitors()
-        info?.orderOut(nil); info = nil; infoAgent = nil; infoText = nil
+        c.close()
     }
-    @objc func closeInfoAction() { closeInfo() }
 
-
-    // ---------- Smart Bar 外观：主题 / 尺寸 / 显示名字 ----------
-    var appliedAppearance = ""
-    func appearanceSignature() -> String { "\(dockTheme.rawValue)|\(dockSize.rawValue)|\(showNames)" }
-    func loadAppearance() {
-        defaults.synchronize()
-        dockTheme = DockTheme(rawValue: defaults.string(forKey: "theme") ?? "") ?? .classic
-        dockSize = DockSize(rawValue: defaults.string(forKey: "size") ?? "") ?? .medium
-        showNames = defaults.object(forKey: "showNames") == nil ? true : defaults.bool(forKey: "showNames")
-        appliedAppearance = appearanceSignature()
-    }
-    func reloadAppearanceIfChanged() {
-        let before = appliedAppearance
-        let t = dockTheme, z = dockSize, n = showNames
-        loadAppearance()
-        if appliedAppearance != before {
-            _ = (t, z, n)
-            appearanceChanged()
-        }
-    }
+    // ---------- 外观变化后重新布局 ----------
     func appearanceChanged() {
+        for id in AGENTS { view.avatars[id] = AvatarStore.shared.image(id) }
         view.layerState.removeAll()
         view.fxKey = ""
         classicView?.layerState.removeAll()
-        reposition()
+        NSApp.mainMenu = makeMainMenu()
+        if !isDragging { reposition() }
         syncClassicView()
         view.needsDisplay = true
-        panel.invalidateShadow()
-        statusItem.menu = buildMenu(header: true)
+        chat?.updateStatus()
     }
-    func buildMenu(header: Bool) -> NSMenu {
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-        if header {
-            let h = NSMenuItem(title: "Smart Bar", action: nil, keyEquivalent: "")
-            h.isEnabled = false
-            menu.addItem(h)
-            menu.addItem(.separator())
-        }
-        let themeItem = NSMenuItem(title: L("theme"), action: nil, keyEquivalent: "")
-        let themeMenu = NSMenu()
-        for t in DockTheme.allCases {
-            let it = NSMenuItem(title: t.title, action: #selector(pickTheme(_:)), keyEquivalent: "")
-            it.target = self
-            it.representedObject = t.rawValue
-            it.state = t == dockTheme ? .on : .off
-            themeMenu.addItem(it)
-        }
-        themeItem.submenu = themeMenu
-        menu.addItem(themeItem)
 
-        let sizeItem = NSMenuItem(title: L("size"), action: nil, keyEquivalent: "")
-        let sizeMenu = NSMenu()
-        for z in DockSize.allCases {
-            let it = NSMenuItem(title: z.title, action: #selector(pickSize(_:)), keyEquivalent: "")
-            it.target = self
-            it.representedObject = z.rawValue
-            it.state = z == dockSize ? .on : .off
-            sizeMenu.addItem(it)
-        }
-        sizeItem.submenu = sizeMenu
-        menu.addItem(sizeItem)
+    // ---------- menus ----------
+    func menuNeedsUpdate(_ menu: NSMenu) { fill(menu) }
 
-        let names = NSMenuItem(title: L("showNames"), action: #selector(toggleNames), keyEquivalent: "")
-        names.target = self
-        names.state = showNames ? .on : .off
-        menu.addItem(names)
-        menu.addItem(.separator())
-
-        let langItem = NSMenuItem(title: L("language"), action: nil, keyEquivalent: "")
-        let langMenu = NSMenu()
-        for (raw, key) in [("system", "language.system"), ("en", "language.en"), ("zh", "language.zh"), ("fr", "language.fr")] {
-            let it = NSMenuItem(title: L(key), action: #selector(pickLang(_:)), keyEquivalent: "")
-            it.target = self
-            it.representedObject = raw
-            it.state = langOverride.rawValue == raw ? .on : .off
-            langMenu.addItem(it)
-        }
-        langItem.submenu = langMenu
-        menu.addItem(langItem)
-        let dash = NSMenuItem(title: L("dashboard"), action: #selector(openDash), keyEquivalent: "")
-        dash.target = self
-        menu.addItem(dash)
-        let about = NSMenuItem(title: L("about"), action: #selector(showAbout), keyEquivalent: "")
-        about.target = self
-        menu.addItem(about)
-        let q = NSMenuItem(title: L("quit"), action: #selector(quit), keyEquivalent: "")
-        q.target = self
-        menu.addItem(q)
-        return menu
-    }
     func showContextMenu(_ e: NSEvent) {
-        closeInfo()
-        let menu = buildMenu(header: true)
+        closeChat()
+        let menu = NSMenu()
+        fill(menu)
         let anchor: NSView = dockTheme == .classic ? classicView : view
         NSMenu.popUpContextMenu(menu, with: e, for: anchor)
     }
-    @objc func pickTheme(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String, let t = DockTheme(rawValue: raw) else { return }
-        defaults.set(t.rawValue, forKey: "theme")
-        dockTheme = t
-        appliedAppearance = appearanceSignature()
-        appearanceChanged()
-    }
-    @objc func pickSize(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String, let z = DockSize(rawValue: raw) else { return }
-        defaults.set(z.rawValue, forKey: "size")
-        dockSize = z
-        appliedAppearance = appearanceSignature()
-        appearanceChanged()
-    }
-    @objc func toggleNames() {
-        showNames.toggle()
-        defaults.set(showNames, forKey: "showNames")
-        appliedAppearance = appearanceSignature()
-        appearanceChanged()
+
+    private func item(_ title: String, _ symbol: String, _ key: String = "", _ action: @escaping () -> Void) -> NSMenuItem {
+        let it = ActionItem(title: title, key: key, action: action)
+        // Menus show symbols next to their commands since macOS 26.
+        if #available(macOS 26, *) { it.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
+        return it
     }
 
-    @objc func pickLang(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String, let lang = AppLang(rawValue: raw) else { return }
-        defaults.set(lang.rawValue, forKey: "lang")
-        langOverride = lang
-        appearanceChanged()
-        chat = nil
-    }
-    @objc func showAbout() {
-        let a = NSAlert()
-        a.messageText = "Smart Bar"
-        a.informativeText = L("about.body")
-        a.addButton(withTitle: L("ok"))
-        NSApp.activate(ignoringOtherApps: true)
-        a.runModal()
+    private func choices<T: Hashable>(_ title: String, _ symbol: String, _ all: [T], _ name: (T) -> String, chosen: T, _ pick: @escaping (T) -> Void) -> NSMenuItem {
+        let top = item(title, symbol) {}
+        let sub = NSMenu()
+        for one in all {
+            let it = ActionItem(title: name(one), key: "") { pick(one) }
+            it.state = one == chosen ? .on : .off
+            sub.addItem(it)
+        }
+        top.submenu = sub
+        return top
     }
 
-    @objc func openDash() {
-        let base = goodBase ?? bases[0]
-        if let u = URL(string: base + "/?token=" + token.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)!) { NSWorkspace.shared.open(u) }
+    private func fill(_ menu: NSMenu) {
+        menu.removeAllItems()
+        menu.autoenablesItems = false
+        let words: String
+        switch model.phase {
+        case .running: words = model.bots.isEmpty ? L("menu.noBots") : L("bots.online", model.onlineCount, model.bots.count)
+        case .looking, .starting: words = L("hub.starting")
+        case .off: words = L("hub.off")
+        case .failed: words = L("hub.failed")
+        case .lost: words = L("hub.lost", model.remote?.name ?? "Hub")
+        case .refused: words = L("hub.refused")
+        }
+        let head = NSMenuItem(title: words, action: nil, keyEquivalent: "")
+        head.isEnabled = false
+        menu.addItem(head)
+        if case .running = model.phase {} else {
+            menu.addItem(item(L("chat.start"), "point.3.connected.trianglepath.dotted") { SettingsWindow.shared.show(.hub) })
+        }
+        menu.addItem(.separator())
+        menu.addItem(item(L("menu.addBot"), "plus", "n") { [weak self] in self?.view.onAdd?() })
+        menu.addItem(.separator())
+        menu.addItem(choices(L("theme"), "paintpalette", DockTheme.allCases, \.title, chosen: dockTheme) { [weak self] in self?.model.setTheme($0) })
+        menu.addItem(choices(L("size"), "arrow.up.left.and.arrow.down.right", DockSize.allCases, \.title, chosen: dockSize) { [weak self] in self?.model.setSize($0) })
+        let names = item(L("showNames"), "textformat") { [weak self] in self?.model.setNames(!showNames) }
+        names.state = showNames ? .on : .off
+        menu.addItem(names)
+        menu.addItem(.separator())
+        let board = item(L("menu.dashboard"), "safari") { Dashboard.open() }
+        board.isEnabled = model.isRunning
+        menu.addItem(board)
+        menu.addItem(item(L("menu.settings"), "gearshape", ",") { SettingsWindow.shared.show() })
+        menu.addItem(.separator())
+        menu.addItem(item(L("menu.quit"), "power", "q") { NSApp.terminate(nil) })
     }
-    @objc func quit() {
-        let p = Process(); p.launchPath = "/bin/launchctl"
-        p.arguments = ["bootout", "gui/\(getuid())/com.smartbar.bar"]
-        try? p.run(); p.waitUntilExit()
-        NSApp.terminate(nil)
+
+    /// Never visible, because the app has no place in the Dock, but it is what makes ⌘C, ⌘V, ⌘W and ⌘, work in its windows.
+    private func makeMainMenu() -> NSMenu {
+        let main = NSMenu()
+        let app = NSMenu()
+        app.addItem(ActionItem(title: L("menu.settings"), key: ",") { SettingsWindow.shared.show() })
+        app.addItem(withTitle: L("close"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        app.addItem(ActionItem(title: L("menu.quit"), key: "q") { NSApp.terminate(nil) })
+        let edit = NSMenu(title: L("menu.edit"))
+        edit.addItem(withTitle: L("menu.undo"), action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: L("menu.cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: L("copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: L("menu.paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: L("menu.selectAll"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        for sub in [app, edit] {
+            let top = NSMenuItem()
+            top.submenu = sub
+            main.addItem(top)
+        }
+        return main
     }
+}
+
+final class ActionItem: NSMenuItem {
+    private let run: () -> Void
+    init(title: String, key: String, action: @escaping () -> Void) {
+        run = action
+        super.init(title: title, action: #selector(fire), keyEquivalent: key)
+        target = self
+    }
+    required init(coder: NSCoder) { fatalError("not used") }
+    @objc private func fire() { run() }
+}
+
+/// Lets the settings open a chat that the bar owns.
+enum ChatOpener {
+    static var show: (String) -> Void = { _ in }
+    static func open(_ id: String) { show(id) }
 }
 
 #if !DOCK_TEST

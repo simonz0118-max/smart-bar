@@ -1,0 +1,139 @@
+import SwiftUI
+
+struct BotsPane: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var renaming: Bot?
+    @State private var newName = ""
+    @State private var removing: Bot?
+
+    var body: some View {
+        Group {
+            if model.bots.isEmpty { empty } else { list }
+        }
+        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.bots.map(\.id))
+        .alert(L("bots.rename.title"), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { bot in
+            TextField(L("add.name"), text: $newName)
+            Button(L("save")) { model.rename(bot, to: newName) }
+            Button(L("cancel"), role: .cancel) {}
+        }
+        .alert(removing.map { L("bots.remove.title", $0.name) } ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { bot in
+            Button(L("bots.remove.confirm"), role: .destructive) { model.remove(bot) }
+            Button(L("cancel"), role: .cancel) {}
+        } message: { _ in
+            Text(L("bots.remove.body"))
+        }
+    }
+
+    private var list: some View {
+        Form {
+            Section {
+                ForEach(model.bots) { bot in
+                    BotRow(bot: bot, rename: { newName = bot.name; renaming = bot }, remove: { removing = bot })
+                }
+            } header: {
+                HStack {
+                    Text(L("bots.online", model.onlineCount, model.bots.count))
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+                        .contentTransition(.numericText())
+                    Spacer()
+                    AddBotButton()
+                }
+                .padding(.bottom, 6)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var empty: some View {
+        VStack(spacing: 0) {
+            EmptyBar()
+            Text(L("bots.empty")).font(.title2.bold()).padding(.top, 22)
+            Text(L("bots.empty.note")).foregroundStyle(.secondary).padding(.top, 5)
+            AddBotButton().padding(.top, 20)
+        }
+        .multilineTextAlignment(.center)
+        .padding(40)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+struct AddBotButton: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        Button {
+            if model.isRunning && !model.isOutdated { model.sheet = .addBot } else { model.pane = .hub }
+        } label: {
+            Label(L("bots.add"), systemImage: "plus").fontWeight(.semibold).padding(.horizontal, 4)
+        }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.large)
+        .keyboardShortcut("n")
+    }
+}
+
+/// The bar with one free place, as it looks before the first bot joins.
+private struct EmptyBar: View {
+    var body: some View {
+        Circle()
+            .strokeBorder(.white.opacity(0.45), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3.5]))
+            .frame(width: 40, height: 40)
+            .overlay { Image(systemName: "plus").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white.opacity(0.85)) }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 22)
+            .background(Color(white: 0.02), in: Capsule())
+            .overlay(Capsule().strokeBorder(.white.opacity(0.12)))
+            .shadow(color: .black.opacity(0.25), radius: 14, y: 6)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct BotRow: View {
+    @EnvironmentObject private var model: AppModel
+    let bot: Bot
+    let rename: () -> Void
+    let remove: () -> Void
+
+    private var state: String {
+        if bot.online {
+            let now = bot.busy ? L("busy") : L("online")
+            return bot.detail.isEmpty ? now : now + " · " + bot.detail
+        }
+        guard let seen = bot.lastSeen else { return L("bots.never") }
+        let f = RelativeDateTimeFormatter()
+        f.locale = resolvedLocale()
+        return L("offline") + " · " + L("bots.seen", f.localizedString(for: min(seen, Date()), relativeTo: Date()))
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            BotFace(bot: bot)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(bot.name).fontWeight(.medium)
+                Text(state)
+                    .font(.subheadline)
+                    .foregroundStyle(bot.busy ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                    .lineLimit(1)
+            }
+            Spacer()
+            Menu {
+                Button(L("bots.chats")) { ChatOpener.open(bot.id) }.disabled(!bot.onBar)
+                Divider()
+                Button(L("bots.rename"), action: rename)
+                Toggle(L("bots.show"), isOn: Binding(get: { bot.onBar }, set: { model.setOnBar(bot, $0) }))
+                Button(L("bots.reconnect")) { model.sheet = .reconnect(bot) }
+                Divider()
+                Button(L("bots.remove"), role: .destructive, action: remove)
+            } label: {
+                Image(systemName: "ellipsis.circle").font(.system(size: 16)).foregroundStyle(.secondary)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel(L("bots.actions", bot.name))
+        }
+        .padding(.vertical, 4)
+        .animation(.easeInOut(duration: 0.25), value: bot)
+    }
+}
