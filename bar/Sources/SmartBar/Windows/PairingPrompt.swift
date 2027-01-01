@@ -28,7 +28,7 @@ final class PairingPrompt {
         window = w
     }
 
-    private func hide() {
+    func hide() {
         window?.orderOut(nil)
         window = nil
     }

@@ -117,7 +117,11 @@ final class AppModel: ObservableObject {
         refresh()
     }
 
-    func end() { process.stop() }
+    func end() {
+        timer?.invalidate()
+        timer = nil
+        process.stop()
+    }
 
     /// Check more often for a while, so that a new bot shows up the moment it connects.
     func hurry(for seconds: TimeInterval = 600) {

@@ -45,6 +45,12 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         AppModel.shared.sheet = nil
         AppModel.shared.relax()
     }
+
+    /// A sheet that cannot be dismissed would otherwise hold a normal Quit.
+    func closeForQuit() {
+        AppModel.shared.sheet = nil
+        window?.close()
+    }
 }
 
 struct SettingsView: View {

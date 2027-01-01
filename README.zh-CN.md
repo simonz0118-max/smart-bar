@@ -28,14 +28,14 @@
 curl -fsSL https://raw.githubusercontent.com/simonz0118-max/smart-bar/main/install.sh | bash
 ```
 
-有正式发布之后，也可以用 Homebrew 安装同一个应用：
+也可以用 Homebrew 安装同一个应用：
 
 ```bash
 brew tap simonz0118-max/smart-bar https://github.com/simonz0118-max/smart-bar
 brew install --cask simonz0118-max/smart-bar/smart-bar
 ```
 
-在那之前，请用上面的一行安装。如果下载还没准备好，装了开发者工具的 Mac 可以自己构建。
+上面的一行安装会下载已发布的应用。从源码构建需要完整的 Xcode，不能只有命令行工具。
 
 ### 2. 打开
 
