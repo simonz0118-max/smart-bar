@@ -1,0 +1,16 @@
+services:
+  hub:
+    build: .
+    ports:
+      - "127.0.0.1:8799:8799"
+    environment:
+      SMARTBAR_HOME: /data
+      SMARTBAR_BIND: 0.0.0.0
+      SMARTBAR_PORT: "8799"
+      SMARTBAR_PUBLIC_URL: ${SMARTBAR_PUBLIC_URL:-}
+    volumes:
+      - smartbar-data:/data
+    restart: unless-stopped
+
+volumes:
+  smartbar-data:

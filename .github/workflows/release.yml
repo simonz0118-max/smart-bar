@@ -1,0 +1,29 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package SmartBar.app
+        run: bash scripts/package_app.sh
+      - name: Zip app
+        run: |
+          cd dist
+          ditto -c -k --keepParent SmartBar.app SmartBar.app.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SmartBar.app.zip
+          path: dist/SmartBar.app.zip
+      - name: GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/SmartBar.app.zip
+          generate_release_notes: true

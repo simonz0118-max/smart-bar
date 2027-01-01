@@ -1,0 +1,27 @@
+app = "smartbar-hub"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  SMARTBAR_HOME = "/data"
+  SMARTBAR_BIND = "0.0.0.0"
+  SMARTBAR_PORT = "8799"
+  SMARTBAR_ALLOW_PUBLIC_BIND = "1"
+
+[http_service]
+  internal_port = 8799
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+[[mounts]]
+  source = "smartbar_data"
+  destination = "/data"
+
+[[vm]]
+  memory = "256mb"
+  cpu_kind = "shared"
+  cpus = 1

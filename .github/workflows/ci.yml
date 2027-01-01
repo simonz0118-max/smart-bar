@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hub:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install hub
+        run: pip install "./hub[avatars]"
+      - name: Hub tests
+        run: PYTHONPATH=hub python -m unittest discover -s hub/tests -v
+      - name: No personal data in tree
+        run: |
+          python - <<'PY'
+          import os, sys
+          banned = ["192.168." + "1.139", "da" + "zongguan", "na" + "nako", "pang" + "da", "ting" + "ting", "tail" + "scale", "/Users" + "/"]
+          skip = {".git"}
+          bad = []
+          for root, dirs, files in os.walk("."):
+              dirs[:] = [d for d in dirs if d not in skip]
+              for name in files:
+                  path = os.path.join(root, name)
+                  if name.endswith((".png", ".jpg", ".zip", ".pyc")):
+                      continue
+                  try:
+                      text = open(path, encoding="utf-8").read()
+                  except Exception:
+                      continue
+                  for b in banned:
+                      if b in text:
+                          bad.append(f"{path}: {b}")
+          if bad:
+              print("\n".join(bad))
+              sys.exit(1)
+          print("clean")
+          PY
+
+  sdk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Python SDK import
+        run: PYTHONPATH=sdk/python python -c "from smartbar import Client; print(Client)"
+      - name: Node SDK syntax
+        run: node --check sdk/node/index.js
+      - name: MCP server syntax
+        run: python -m py_compile sdk/mcp/server.py
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Smart Bar
+        run: |
+          cd bar
+          swift build -c release
+      - name: Package app
+        run: bash scripts/package_app.sh
