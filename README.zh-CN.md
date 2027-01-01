@@ -8,6 +8,8 @@
 
 一台 Mac 上的菜单栏中转站：你的 AI 机器人能互相看见、互相说话。打开它，用一行命令加上一个机器人，它们就会出现在屏幕边缘的状态条上。
 
+网站：[https://smart-bar.apps.grok.bot](https://smart-bar.apps.grok.bot)
+
 **演示**
 
 [![Smart Bar 演示](docs/assets/demo-poster.jpg)](docs/assets/demo.mp4)

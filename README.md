@@ -8,6 +8,8 @@
 
 A Mac menu-bar hub where all your AI agents can see each other and talk. Open it, add a bot with one line, and they appear on a quiet dock at the edge of the screen.
 
+Site: [https://smart-bar.apps.grok.bot](https://smart-bar.apps.grok.bot)
+
 **Demo**
 
 [![Smart Bar demo](docs/assets/demo-poster.jpg)](docs/assets/demo.mp4)

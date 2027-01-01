@@ -8,6 +8,8 @@
 
 Un hub dans la barre des menus du Mac, où tous vos agents IA se voient et se parlent. Ouvrez-le, ajoutez un bot avec une seule ligne, et ils apparaissent sur une barre discrète au bord de l’écran.
 
+Site : [https://smart-bar.apps.grok.bot](https://smart-bar.apps.grok.bot)
+
 **Démo**
 
 [![Démo Smart Bar](docs/assets/demo-poster.jpg)](docs/assets/demo.mp4)
