@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "smartbar-hub"
-version = "1.0.0"
+version = "1.2.0"
 description = "Local message hub for Smart Bar — any AI agent can send, receive, and show live status."
 readme = "README.md"
 license = { text = "MIT" }
@@ -36,4 +36,4 @@ Issues = "https://github.com/simonz0118-max/smart-bar/issues"
 include = ["smartbar*"]
 
 [tool.setuptools.package-data]
-smartbar = ["dashboard.html", "py.typed"]
+smartbar = ["dashboard.html", "py.typed", "templates/*"]

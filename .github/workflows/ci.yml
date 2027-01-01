@@ -21,6 +21,11 @@ jobs:
         run: pip install "./hub[avatars]"
       - name: Hub tests
         run: PYTHONPATH=hub python -m unittest discover -s hub/tests -v
+      - name: Shell scripts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq shellcheck
+          shellcheck install.sh scripts/package_app.sh scripts/fetch_python.sh
       - name: No personal data in tree
         run: |
           python - <<'PY'
@@ -58,9 +63,13 @@ jobs:
         with:
           node-version: "22"
       - name: Python SDK import
-        run: PYTHONPATH=sdk/python python -c "from smartbar import Client; print(Client)"
+        run: PYTHONPATH=sdk/python python -c "from smartbar import Client, generate_keypair; print(Client); generate_keypair()"
       - name: Node SDK syntax
-        run: node --check sdk/node/index.js
+        run: |
+          node --check sdk/node/index.js
+          node --check sdk/node/sign.js
+      - name: Signing tests
+        run: PYTHONPATH=hub python -m unittest discover -s hub/tests -p "test_sign.py" -v
       - name: MCP server syntax
         run: python -m py_compile sdk/mcp/server.py
 
@@ -72,5 +81,6 @@ jobs:
         run: |
           cd bar
           swift build -c release
+          swift test
       - name: Package app
         run: bash scripts/package_app.sh

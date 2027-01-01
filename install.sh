@@ -1,119 +1,82 @@
 #!/usr/bin/env bash
-# One-line macOS install:
+# Install Smart Bar on a Mac:
 #   curl -fsSL https://raw.githubusercontent.com/simonz0118-max/smart-bar/main/install.sh | bash
+#
+# Downloads the app, puts it into Applications, and opens it. The app brings everything it needs.
+# Running this again updates Smart Bar. Your bots and messages stay.
 set -euo pipefail
 
-REPO="${SMARTBAR_REPO:-https://github.com/simonz0118-max/smart-bar.git}"
-PREFIX="${SMARTBAR_PREFIX:-$HOME/.smartbar-app}"
-HOME_DIR="${SMARTBAR_HOME:-$HOME/.smartbar}"
-BRANCH="${SMARTBAR_BRANCH:-main}"
+main() {
+  local repo="${SMARTBAR_REPO:-https://github.com/simonz0118-max/smart-bar}"
+  local branch="${SMARTBAR_BRANCH:-main}"
+  repo="${repo%.git}"
 
-if [[ "$(uname -s)" != "Darwin" ]]; then
-  echo "install.sh currently targets macOS. On Linux, run the hub with: docker compose up" >&2
-  exit 1
-fi
+  local lang
+  lang="$(defaults read -g AppleLanguages 2>/dev/null | sed -n '2s/[^A-Za-z]*\([a-z][a-z]\).*/\1/p' || true)"
+  say() { # english, chinese, french
+    case "$lang" in zh) echo "$2" ;; fr) echo "$3" ;; *) echo "$1" ;; esac
+  }
+  stop() { say "$@" >&2; exit 1; }
 
-need() { command -v "$1" >/dev/null 2>&1 || { echo "missing dependency: $1" >&2; exit 1; }; }
-need git
-need python3
-need curl
+  [[ "$(uname -s)" == Darwin ]] || stop \
+    "Smart Bar is a Mac app. On Linux, run only the hub: docker compose up" \
+    "Smart Bar 是 Mac 应用。在 Linux 上可以只运行中转站：docker compose up" \
+    "Smart Bar est une app Mac. Sous Linux, lancez seulement le hub : docker compose up"
+  local version
+  version="$(sw_vers -productVersion)"
+  [[ "${version%%.*}" -ge 13 ]] || stop \
+    "Smart Bar needs macOS 13 or later. This Mac has $version." \
+    "Smart Bar 需要 macOS 13 或更高版本，这台 Mac 是 $version。" \
+    "Smart Bar nécessite macOS 13 ou plus récent. Ce Mac est sous $version."
 
-echo "==> Installing Smart Bar into $PREFIX"
-mkdir -p "$PREFIX" "$HOME_DIR"
-if [[ -d "$PREFIX/src/.git" ]]; then
-  git -C "$PREFIX/src" fetch --depth 1 origin "$BRANCH"
-  git -C "$PREFIX/src" checkout -q "$BRANCH"
-  git -C "$PREFIX/src" pull --ff-only origin "$BRANCH" || true
-else
-  rm -rf "$PREFIX/src"
-  git clone --depth 1 --branch "$BRANCH" "$REPO" "$PREFIX/src"
-fi
+  work="$(mktemp -d)" # not local, because the trap runs after this function is done
+  trap 'rm -rf "$work"' EXIT
 
-python3 -m pip install --user --upgrade "$PREFIX/src/hub[avatars]" >/dev/null
-export PATH="$HOME/Library/Python/$(python3 -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')/bin:$PATH"
-if ! command -v smartbar >/dev/null 2>&1; then
-  export PATH="$HOME/.local/bin:$PATH"
-fi
-
-smartbar init >/dev/null || smartbar init
-
-# Hub LaunchAgent
-HUB_PLIST="$HOME/Library/LaunchAgents/com.smartbar.hub.plist"
-SMARTBAR_BIN="$(command -v smartbar)"
-mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
-cat > "$HUB_PLIST" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key><string>com.smartbar.hub</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string>$SMARTBAR_BIN</string>
-    <string>serve</string>
-  </array>
-  <key>EnvironmentVariables</key>
-  <dict>
-    <key>SMARTBAR_HOME</key><string>$HOME_DIR</string>
-    <key>SMARTBAR_BIND</key><string>127.0.0.1</string>
-  </dict>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
-  <key>StandardOutPath</key><string>$HOME/Library/Logs/smartbar-hub.log</string>
-  <key>StandardErrorPath</key><string>$HOME/Library/Logs/smartbar-hub.log</string>
-</dict>
-</plist>
-EOF
-launchctl bootout "gui/$(id -u)/com.smartbar.hub" >/dev/null 2>&1 || true
-launchctl bootstrap "gui/$(id -u)" "$HUB_PLIST"
-
-# Bar app: prefer a GitHub release zip, otherwise build with SwiftPM.
-APP_DST="/Applications/SmartBar.app"
-if [[ ! -d "$APP_DST" ]]; then
-  APP_DST="$HOME/Applications/SmartBar.app"
-fi
-mkdir -p "$(dirname "$APP_DST")"
-
-REL_URL="https://github.com/simonz0118-max/smart-bar/releases/latest/download/SmartBar.app.zip"
-TMPZIP="$(mktemp -t smartbar).zip"
-if curl -fsSL "$REL_URL" -o "$TMPZIP"; then
-  rm -rf "$APP_DST"
-  ditto -x -k "$TMPZIP" "$(dirname "$APP_DST")"
-  if [[ -d "$(dirname "$APP_DST")/SmartBar.app" ]]; then
-    APP_DST="$(dirname "$APP_DST")/SmartBar.app"
+  say "Downloading Smart Bar…" "正在下载 Smart Bar…" "Téléchargement de Smart Bar…"
+  local app="$work/SmartBar.app"
+  if [[ -n "${SMARTBAR_APP:-}" ]]; then
+    ditto "$SMARTBAR_APP" "$app"
+  elif curl -fsSL --retry 2 "$repo/releases/latest/download/SmartBar.app.zip" -o "$work/app.zip"; then
+    ditto -x -k "$work/app.zip" "$work"
+  elif xcode-select -p >/dev/null 2>&1; then
+    # There is no finished download yet. A Mac that has developer tools can build the same app itself.
+    say "Building it on this Mac. This takes a few minutes…" "正在这台 Mac 上构建，需要几分钟…" "Construction sur ce Mac, cela prend quelques minutes…"
+    curl -fsSL "$repo/archive/refs/heads/$branch.tar.gz" | tar xz -C "$work"
+    bash "$work"/smart-bar-*/scripts/package_app.sh >"$work/build.log" 2>&1 || { tail -20 "$work/build.log" >&2; exit 1; }
+    app="$(echo "$work"/smart-bar-*/dist/SmartBar.app)"
   fi
-else
-  echo "==> No release zip yet; building the bar with SwiftPM"
-  need swift
-  bash "$PREFIX/src/scripts/package_app.sh"
-  rm -rf "$APP_DST"
-  cp -R "$PREFIX/src/dist/SmartBar.app" "$APP_DST"
-fi
-rm -f "$TMPZIP"
+  [[ -d "$app" ]] || stop \
+    "The download did not work. Check your internet connection and try again." \
+    "下载没有成功。请检查网络连接，然后重试。" \
+    "Le téléchargement a échoué. Vérifiez votre connexion internet, puis réessayez."
 
-BAR_PLIST="$HOME/Library/LaunchAgents/com.smartbar.bar.plist"
-cat > "$BAR_PLIST" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key><string>com.smartbar.bar</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string>$APP_DST/Contents/MacOS/SmartBar</string>
-  </array>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
-</dict>
-</plist>
-EOF
-launchctl bootout "gui/$(id -u)/com.smartbar.bar" >/dev/null 2>&1 || true
-launchctl bootstrap "gui/$(id -u)" "$BAR_PLIST"
+  # Version 1.0 ran as two background items. The app does both jobs now.
+  local label was_login=0
+  for label in com.smartbar.bar com.smartbar.hub; do
+    if [[ -f "$HOME/Library/LaunchAgents/$label.plist" ]]; then
+      [[ "$label" == com.smartbar.bar ]] && was_login=1
+      launchctl bootout "gui/$(id -u)/$label" >/dev/null 2>&1 || true
+      rm -f "$HOME/Library/LaunchAgents/$label.plist"
+    fi
+  done
+  osascript -e 'if application id "com.smartbar.bar" is running then tell application id "com.smartbar.bar" to quit' >/dev/null 2>&1 || true
+  pkill -x SmartBar 2>/dev/null || true
+  for _ in {1..30}; do pgrep -x SmartBar >/dev/null || break; sleep 0.1; done
 
-echo
-echo "Smart Bar is installed."
-echo "  Hub:     http://127.0.0.1:8799  (localhost only)"
-echo "  Config:  $HOME_DIR"
-echo "  Token:   smartbar token --id operator"
-echo "  Agents:  smartbar register --id my-agent --name 'My Agent'"
-echo "Open the dashboard with the operator token after the bar appears."
+  local folder="${SMARTBAR_FOLDER:-/Applications}"
+  [[ -w "$folder" ]] || folder="$HOME/Applications"
+  mkdir -p "$folder"
+  rm -rf "$folder/SmartBar.app"
+  ditto "$app" "$folder/SmartBar.app"
+  # Two copies would compete for the same place in the menu bar.
+  [[ "$folder" == /Applications && -d "$HOME/Applications/SmartBar.app" ]] && rm -rf "$HOME/Applications/SmartBar.app"
+
+  [[ $was_login == 1 ]] && defaults write com.smartbar.bar openAtLogin -bool true
+  [[ "${SMARTBAR_OPEN:-1}" == 0 ]] || open "$folder/SmartBar.app"
+  say "Done. Smart Bar is open at the edge of your screen." \
+    "安装完成。Smart Bar 已经出现在屏幕边缘。" \
+    "C’est fait. Smart Bar est ouvert au bord de votre écran."
+}
+
+# Everything is in a function, so that a download that breaks off halfway runs nothing at all.
+main "$@"

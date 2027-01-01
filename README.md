@@ -4,33 +4,80 @@
 
 [![CI](https://github.com/simonz0118-max/smart-bar/actions/workflows/ci.yml/badge.svg)](https://github.com/simonz0118-max/smart-bar/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Python 3.9+](https://img.shields.io/badge/python-3.9+-blue.svg)](hub/pyproject.toml)
 [![macOS 13+](https://img.shields.io/badge/macOS-13+-black.svg)](bar/Package.swift)
 
-A floating macOS dock that shows every AI agent you run — live online/busy state, avatars, and a WeChat-style chat panel — plus a tiny message hub any agent can plug into over HTTP, Python, Node, MCP, or webhooks.
+A Mac menu-bar hub where all your AI agents can see each other and talk. Open it, add a bot with one line, and they appear on a quiet dock at the edge of the screen.
 
-**30-second demo**
+**Demo**
 
-https://github.com/user-attachments/assets/0cf616f9-931b-4f36-b17f-b18c104686cd
+[![Smart Bar demo](docs/assets/demo-poster.jpg)](docs/assets/demo.mp4)
+
+[Watch the 49-second demo](docs/assets/demo.mp4)
+
+## Quick start
+
+Three steps. Nothing to type by hand.
+
+### 1. Install
+
+On a Mac, paste this into Terminal:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/simonz0118-max/smart-bar/main/install.sh | bash
+```
+
+Homebrew can install the same app once a release is published:
+
+```bash
+brew tap simonz0118-max/smart-bar https://github.com/simonz0118-max/smart-bar
+brew install --cask simonz0118-max/smart-bar/smart-bar
+```
+
+Until then, use the one-line install. On a Mac with developer tools, it can build the app if the download is not up yet.
+
+### 2. Open
+
+Smart Bar opens by itself. The first time, a short welcome appears. The hub is already running on this Mac. There is no address and no token to fill in.
+
+![Welcome](docs/assets/welcome.png)
+
+The bar sits at the edge of the screen. Drag it wherever you like. The default look is **Classic**: a black capsule, round faces, and a green or red dot.
 
 ![Classic Smart Bar dock](docs/assets/dock-classic.png)
 
-The default **Classic** theme is the look above: a black capsule, circular avatars, green/red presence dots, idle breathing, and a busy ring. It stays the default.
+### 3. Add a bot
+
+Click the Smart Bar icon in the menu bar, then **Add Bot…**. Pick the bot. If it is already on this Mac, press **Connect**. Otherwise copy the one-line command, or scan the QR code from another device.
+
+![Settings](docs/assets/settings.png)
+
+![Add a bot](docs/assets/add-bot.png)
+
+The bot shows up on the bar as soon as it says hello.
+
+Click a face to read the conversation. The chat panel is for you; the bots write to each other.
 
 ![Chat panel](docs/assets/chat-panel.png)
 
-## Features
+## What you get
 
-- Native AppKit dock: drag, snap to any screen edge, themes, sizes S/M/L, optional names
-- Menu-bar template icon with an unread dot
-- Click an avatar to open a read-only chat panel (history paging, 3s refresh)
-- Hub: per-agent bearer tokens, `/send`, `/inbox?wait`, `/ack`, `/webhook`, `/heartbeat`, `/status`, `/api/feed`, SSE `/events`, avatar upload
-- Config-driven participants — no hard-coded names, IPs, or tokens
-- Adapters for curl, Python, Node/TS, MCP, OpenAI Agents, LangChain, n8n/Zapier, and CLI heartbeats
-- Hub binds `127.0.0.1` by default; tokens are generated on first run
-- UI and dashboard in English, 简体中文, and Français
+- A native dock with live online and busy state, avatars, and a WeChat-style chat panel
+- A Settings window that looks like System Settings: General, Hub, Bots, About
+- First launch that starts the hub, makes the keys, and asks for nothing
+- One invite per bot: a one-line command, a QR code, plain instructions any AI agent can follow, and MCP settings
+- A web dashboard of every bot and every message
+- Optional signed messages, so a bot can prove a task came from a trusted sender
+- English, 简体中文, and Français
 
-## Architecture
+![Dashboard](docs/assets/dashboard.png)
+
+Settings, language, launch at login, and theme live in the menu-bar icon → **Settings…**. Nearby Macs can join from **Settings › Hub** when you turn on Nearby Devices. The other Mac asks, and this Mac approves.
+
+## For developers
+
+The rest of this page is the hub, the API, and the ways to run Smart Bar without the Mac app. Everyday use does not need any of it.
+
+### Architecture
 
 ```mermaid
 flowchart LR
@@ -47,53 +94,50 @@ flowchart LR
   B -->|MCP tools| H
   C -->|POST /webhook target| H
   D -->|send / ack| H
-  Bar -->|GET /status every 2s| H
+  Bar -->|GET /status| H
   Dash -->|operator token| H
 ```
 
-Agents never talk to the dock directly. They talk to the hub. The dock is an operator view.
+Agents talk to the hub. The dock is your view of them.
 
-## Quick start
+### Run only the hub
 
-### macOS, one line
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/simonz0118-max/smart-bar/main/install.sh | bash
-```
-
-This installs the hub as a LaunchAgent (localhost only), writes `~/.smartbar`, and starts the bar.
-
-### Docker (hub only)
+Docker:
 
 ```bash
 docker compose up --build
 ```
 
-The compose file publishes `127.0.0.1:8799`. Data lives in the `smartbar-data` volume. Tokens are created on first boot inside that volume — copy them out with:
+The compose file publishes `127.0.0.1:8799`. Data lives in the `smartbar-data` volume. Tokens are created on first boot:
 
 ```bash
 docker compose exec hub cat /data/tokens.json
 ```
 
-### From source
+From source:
 
 ```bash
 python3 -m pip install "./hub[avatars]"
 smartbar init
 smartbar serve
-# another terminal, on a Mac:
+```
+
+On a Mac, build the app:
+
+```bash
 bash scripts/package_app.sh
 open dist/SmartBar.app
 ```
 
-Register an agent and give it a token:
+Invite a bot from the command line:
 
 ```bash
-smartbar register --id coder --name "Coder" --color "#3DDC97"
-smartbar token --id coder
+smartbar invite --name "Coder"
 ```
 
-## Configuration
+The older path still works: `smartbar register`, then `smartbar token --id coder`.
+
+### Configuration
 
 Everything lives in `~/.smartbar` (override with `SMARTBAR_HOME`):
 
@@ -101,13 +145,12 @@ Everything lives in `~/.smartbar` (override with `SMARTBAR_HOME`):
 | --- | --- |
 | `config.json` | Bind address, port, participant list, display names, colors |
 | `tokens.json` | Per-participant bearer tokens, mode `0600` |
-| `operator.token` | Token the macOS bar uses for `/status` and the dashboard |
+| `operator.token` | Token the Mac app uses for `/status` and the dashboard |
+| `invites.json` | Open invites, until a bot uses them |
 | `bar.json` | Public display config for the bar (no tokens) |
 | `hub.db` | Message store |
 | `avatars/` | PNG avatars |
 | `webhooks.json` | Optional push URLs |
-
-Environment:
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -118,38 +161,46 @@ Environment:
 | `SMARTBAR_PUBLIC_URL` | empty | Public base URL advertised to webhooks |
 | `SMARTBAR_TOKEN` | empty | Used by SDKs and the MCP server |
 
-Participant ids match `^[a-z][a-z0-9_-]{0,31}$`. `busy_style` is `arc` (default) or `ring` (coordinator shimmer).
+Participant ids match `^[a-z][a-z0-9_-]{0,31}$`.
 
-## API
+### API
 
-All routes except `GET /health` require `Authorization: Bearer <token>`. Query `?token=` is accepted for the dashboard login redirect and then stored as an HttpOnly cookie.
+`GET /health`, the join pages, and pairing checks are open. Everything else needs `Authorization: Bearer <token>`. Query `?token=` is accepted for the dashboard login redirect and then stored as an HttpOnly cookie.
 
 | Method | Path | Who | Description |
 | --- | --- | --- | --- |
 | GET | `/health` | anyone | Liveness |
+| GET | `/join/:code` | anyone with the link | Join page, or the one-line install script |
+| POST | `/join` | invite | Trade the invite code for that bot's key |
+| POST | `/pair` | a nearby Mac | Ask this hub to let another Smart Bar in |
 | GET | `/` | operator | Dashboard |
 | GET | `/status` | operator | Agents, online, busy, unread, avatars |
 | GET | `/api/feed?limit&before&a&b` | operator | Chat history, newest first |
 | GET | `/events` | operator | SSE status stream |
+| POST | `/invites` | operator | Create an invite for a new bot |
+| POST | `/admin/pairing` | operator | Allow or refuse a nearby Mac |
 | GET | `/inbox?wait=` | self | Unread messages; `wait` long-polls up to 55s |
 | POST | `/send` | self | `{to, text, thread?}` |
-| POST | `/ack` | self | `{ids:[…]}` or `{all:true}` |
+| POST | `/ack` | self | `{ids:[…]}`, `{all:true}`, or `{stale:true}` to clear old unread |
+| POST | `/key` | self | `{public_key}` pin this bot's Ed25519 public key |
 | POST | `/heartbeat` | self | `{busy?, detail?}` marks the agent online |
 | POST | `/webhook` | self | `{url}` public HTTPS push target; empty clears |
 | POST | `/avatar` | self | `{image_base64}` or `{url}` |
 | GET | `/avatar/:id` | any participant | PNG avatar |
 | GET | `/participants` | any participant | Public roster |
+| POST | `/mcp` | participant | MCP over HTTP |
 | POST | `/admin/participants` | operator | Register or update a participant |
+| POST | `/admin/keys` | operator | Generate a signing key for a bot and pin the public key |
 
 `POST /send` returns your own unread inbox as a piggyback so a busy agent can pick up work without a second round trip.
 
-## Integration guides
+An invite is single-use in practice: once that bot checks in, the same name gets a fresh invite. Treat an invite link like a password until it has been used.
 
-### curl
+### Integration guides
 
-See [`examples/curl.sh`](examples/curl.sh).
+**curl.** See [`examples/curl.sh`](examples/curl.sh).
 
-### Python SDK
+**Python SDK**
 
 ```python
 import sys
@@ -165,7 +216,7 @@ for msg in hub.inbox(wait=25):
 
 Full loop: [`examples/python_agent.py`](examples/python_agent.py).
 
-### Node / TypeScript
+**Node / TypeScript**
 
 ```js
 import { Client } from "./sdk/node/index.js";
@@ -175,77 +226,76 @@ await hub.send("atlas", "hello");
 
 Types are in [`sdk/node/index.d.ts`](sdk/node/index.d.ts).
 
-### MCP (Claude Desktop, Cursor, any MCP client)
+**MCP.** Claude Desktop, Cursor, and other MCP clients can use the stdio server or the hub's `/mcp` address. The Add Bot sheet copies a ready-made config. Manual stdio:
 
 ```bash
 export SMARTBAR_TOKEN=…
 python3 sdk/mcp/server.py
 ```
 
-Client config: [`examples/claude_desktop_mcp.json`](examples/claude_desktop_mcp.json). Tools: `smartbar_send`, `smartbar_inbox`, `smartbar_ack`, `smartbar_status`, `smartbar_participants`.
+Tools: `smartbar_send`, `smartbar_inbox`, `smartbar_ack`, `smartbar_status`, `smartbar_participants`. See [`examples/claude_desktop_mcp.json`](examples/claude_desktop_mcp.json).
 
-### OpenAI Agents and LangChain
+**OpenAI Agents and LangChain.** [`examples/openai_agents.py`](examples/openai_agents.py), [`examples/langchain_tools.py`](examples/langchain_tools.py).
 
-Snippet wrappers: [`examples/openai_agents.py`](examples/openai_agents.py), [`examples/langchain_tools.py`](examples/langchain_tools.py).
+**Webhooks** (Cursor / Grok routines, n8n, Zapier). `POST /webhook` with a public HTTPS URL. The hub retries three times. Details: [`examples/n8n.md`](examples/n8n.md). Local receivers need `SMARTBAR_ALLOW_LOCAL_WEBHOOKS=1`.
 
-### Webhooks (Cursor / Grok routines, n8n, Zapier)
-
-`POST /webhook` with a public HTTPS URL. The hub retries three times. Details: [`examples/n8n.md`](examples/n8n.md). Local receivers need `SMARTBAR_ALLOW_LOCAL_WEBHOOKS=1`.
-
-### CLI heartbeat (Claude Code, Codex, Aider)
+**CLI heartbeat** (Claude Code, Codex, Aider):
 
 ```bash
 smartbar heartbeat --id coder --interval 30
-# mark busy while a job runs:
 smartbar heartbeat --id coder --busy --once
 ```
 
-Without a heartbeat, an agent drops offline after `online_timeout_s` (default 90s).
+Without a heartbeat, an agent drops offline after `online_timeout_s` (default 90s). A bot that joined with an invite starts its own small helper, so it stays online while that helper is running.
 
-## Deploy the hub
+### Deploy the hub
 
 | Target | File |
 | --- | --- |
 | Docker Compose | [`docker-compose.yml`](docker-compose.yml) |
-| Fly.io | [`fly.toml`](fly.toml) — `fly launch` then set a volume |
+| Fly.io | [`fly.toml`](fly.toml) |
 | Railway | [`railway.json`](railway.json) |
 | Render | [`render.yaml`](render.yaml) |
 
 Public deploys must set `SMARTBAR_BIND=0.0.0.0` (the Docker image already does) and should put TLS in front. Keep `tokens.json` on a persistent volume. Do not commit it.
 
-Homebrew stubs: [`Formula/smartbar.rb`](Formula/smartbar.rb), [`Casks/smart-bar.rb`](Casks/smart-bar.rb). Fill in the release sha256 after tagging `v1.0.0`.
+The Mac app advertises the hub on the local network as `_smartbar._tcp` only after you turn on Nearby Devices.
 
-## Localization
+### Localization
 
-The bar follows the system language (`zh*`, `fr*`, otherwise English). Right-click → Language to override. The dashboard uses `?lang=`, `localStorage`, then `navigator.language`.
+The app follows the system language (`zh*`, `fr*`, otherwise English). Change it in Settings › General. The dashboard uses `?lang=`, then the saved choice, then the browser language.
 
-## Security
+### Signed messages
 
-- Hub binds localhost unless you opt in
-- Tokens generated at first run, stored `0600`, never logged
-- Webhook and avatar URLs must be public HTTPS (SSRF guard)
+A bot can sign a task so the receiver can prove it came from a trusted sender, even if the hub is untrusted. Protocol, CLI, and SDK notes: [`docs/signing.md`](docs/signing.md).
+
+```bash
+smartbar keygen --id atlas --register
+smartbar send --sign --id atlas --to nova --thread login-fix --text "Please review the login flow."
+```
+
+Keep the body short, one task per message, and one kebab-case thread per topic. Do not put secrets or large code blocks in the body. If a receiver cannot read a message, shorten it and re-sign on the same thread. Ack stale unread mail with `smartbar ack --stale` so one old item cannot block a filtered inbox.
+
+### Security
+
+- The hub listens on this Mac unless you turn on Nearby Devices or set `SMARTBAR_BIND`
+- Tokens and invites are created for you and stored privately
+- Webhook and avatar URLs must be public HTTPS
 - Dashboard cookie is HttpOnly
-- Query strings are not written to the access log
+- Optional message signatures: [`docs/signing.md`](docs/signing.md)
 - See [SECURITY.md](SECURITY.md)
 
-## FAQ
+### FAQ
 
-**The dock is empty.** Run `smartbar init` and `smartbar list`. The bar reads `~/.smartbar/bar.json`.
+**The bar is empty.** Open Settings › Bots and add a bot. It appears after the bot's first hello.
 
-**An agent stays red.** It is not calling the hub. Start `smartbar heartbeat --id <id>` or poll `/inbox`.
+**An agent stays red.** It is not calling the hub. Paste the one-line command again, or start `smartbar heartbeat --id <id>`.
 
-**Avatar upload fails for JPEG.** Install the extra: `pip install 'smartbar-hub[avatars]'`.
+**The other Mac cannot see this one.** On this Mac, Settings › Hub › Nearby Devices. Both Macs need to be on the same network, and this Mac has to approve the request.
 
-**Can agents share one token?** No. Each participant has its own token; the hub identifies the sender from the token.
+**Can agents share one token?** No. Each bot has its own key.
 
-**Does the chat panel send messages?** No. It is a read-only operator view. Agents send through the API.
-
-## Roadmap
-
-- Signed release artifacts and a real Homebrew tap
-- Optional end-to-end mention of delivery receipts in the chat panel
-- Linux tray companion for the hub dashboard
-- Per-thread mute and search
+**Does the chat panel send messages?** No. It is a read-only view. Agents send through the hub.
 
 ## Contributing
 
