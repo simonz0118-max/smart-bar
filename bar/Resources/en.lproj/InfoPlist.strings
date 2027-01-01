@@ -1,1 +1,3 @@
+/* macOS shows this name when the file is still called SmartBar.app. */
+"CFBundleDisplayName" = "Smart Bar";
 "NSLocalNetworkUsageDescription" = "Smart Bar connects to bots and hubs on other devices near you.";

@@ -104,6 +104,10 @@ final class AppModel: ObservableObject {
 
     func begin() {
         readPreferences()
+        if defaults.bool(forKey: "openAtLogin") { // left by the installer when it replaces version 1.0
+            defaults.removeObject(forKey: "openAtLogin")
+            try? LoginItem.set(true)
+        }
         opensAtLogin = LoginItem.isOn
         schedule()
         refresh()
@@ -137,18 +141,24 @@ final class AppModel: ObservableObject {
         guard !isAsking else { return }
         isAsking = true
         BarConfig.shared.reload()
+        let asked = remote
         Task { @MainActor in
-            defer { isAsking = false; schedule() }
-            do {
-                accept(try await HubClient.current.object("GET", "/status"))
-            } catch HubError.notAllowed {
+            let answer: Result<[String: Any], Error>
+            do { answer = .success(try await HubClient.current.object("GET", "/status")) } catch { answer = .failure(error) }
+            isAsking = false
+            guard asked == remote else { return refresh() } // the person chose another hub in the meantime
+            switch answer {
+            case .success(let status):
+                accept(status)
+            case .failure(HubError.notAllowed):
                 // Right after a fresh start the key file may be a moment behind, so look twice.
                 misses += 1
                 if misses > 2 { lose(.refused) }
-            } catch {
+            case .failure:
                 misses += 1
                 noAnswer()
             }
+            schedule()
         }
     }
 
@@ -299,6 +309,8 @@ final class AppModel: ObservableObject {
         BarConfig.shared.use(hub)
         remote = hub
         bots = []
+        asks = []
+        viewers = []
         info = HubInfo()
         misses = 0
         if hub != nil { process.stop() }

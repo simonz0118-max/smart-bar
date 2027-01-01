@@ -12,7 +12,7 @@ struct HubPane: View {
             if model.isRunning && model.remote == nil && !model.isOutdated {
                 Section { nearby }
             }
-            if !model.viewers.isEmpty {
+            if model.remote == nil && !model.viewers.isEmpty {
                 Section(L("hub.viewers")) {
                     ForEach(model.viewers) { viewer in
                         HStack {
