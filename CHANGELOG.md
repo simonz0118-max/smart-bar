@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.0 — 2027-01-02
+
+- With more than 10 bots, Smart compact keeps the bar on screen and puts the rest behind +N. Groups and a Quick switcher (⌘⇧Space) are optional. Classic stays available.
+- Settings › General has a Layout picker, an activity-order switch, and the Quick switcher shortcut.
+
 ## 1.2.1 — 2027-01-02
 
 - The bar shows downloaded and cached avatars as soon as they are ready.
@@ -7,7 +12,6 @@
 - Remote mode can list several hub addresses and falls back when the first one does not answer.
 - An older hub that has no invites or admin routes still shows its bots. Those admin actions stay unavailable.
 - Quit stays quit when a LaunchAgent uses KeepAlive with SuccessfulExit false.
-- With more than 10 bots, Smart compact keeps the bar on screen and puts the rest behind +N. Groups and a Quick switcher (⌘⇧Space) are optional. Classic stays available.
 
 ## 1.2.0 — 2027-01-01
 

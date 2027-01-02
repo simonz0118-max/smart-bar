@@ -2,7 +2,7 @@ import SwiftUI
 
 enum AppInfo {
     static let site = URL(string: "https://github.com/simonz0118-max/smart-bar")!
-    static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.2.1" }
+    static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.3.0" }
 }
 
 struct AboutPane: View {
