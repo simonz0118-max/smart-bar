@@ -2552,6 +2552,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         model.begin()
         updateLifeTimer()
         greet()
+        pushAvatars()
+        LaunchAgent.allowQuitToStick()
     }
 
     /// Someone who already has bots knows the app. Everyone else gets the welcome.
@@ -2568,6 +2570,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         // First launch shows a sheet that cannot be dismissed. Close it so Quit is not held.
+        // Exit 0, and a LaunchAgent with SuccessfulExit false, so KeepAlive does not start the app again.
+        LaunchAgent.allowQuitToStick()
         prepareQuit()
         return .terminateNow
     }
@@ -2678,7 +2682,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved]) { [weak self] e in self?.view.updateIslandHoverFromMouse(); return e }
         view = DockView(frame: NSRect(x: 0, y: 0, width: WIN_SIZE, height: WIN_SIZE))
         view.onClick = { [weak self] a in self?.showChat(a) }
-        view.onAdd = { SettingsWindow.shared.show(.bots, sheet: AppModel.shared.isRunning ? .addBot : nil) }
+        view.onAdd = {
+            let model = AppModel.shared
+            SettingsWindow.shared.show(.bots, sheet: model.isRunning && model.hubAdmin ? .addBot : nil)
+        }
         view.onDragStart = { [weak self] in
             guard let self = self else { return }
             self.closeChat()
@@ -2775,6 +2782,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if !sameBots { reposition() }
             view.needsDisplay = true
         }
+        pushAvatars()
         if let recent = obj["recent"] as? [[String: Any]] {
             var msgs: [Msg] = []
             for r in recent {
@@ -2893,11 +2901,21 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     // ---------- 外观变化后重新布局 ----------
-    func appearanceChanged() {
-        for id in AGENTS { view.avatars[id] = AvatarStore.shared.image(id) }
+    /// Cached and downloaded pictures live in AvatarStore. The dock only draws what is copied here.
+    func pushAvatars() {
+        for id in Set(AGENTS + BarConfig.shared.participants.map(\.id)) {
+            view.avatars[id] = AvatarStore.shared.image(id)
+        }
         view.layerState.removeAll()
-        view.fxKey = ""
         classicView?.layerState.removeAll()
+        classicView?.avatars = view.avatars
+        view.needsDisplay = true
+        classicView?.needsDisplay = true
+    }
+
+    func appearanceChanged() {
+        pushAvatars()
+        view.fxKey = ""
         NSApp.mainMenu = makeMainMenu()
         if !isDragging { reposition() }
         syncClassicView()
@@ -2954,7 +2972,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(item(L("chat.start"), "point.3.connected.trianglepath.dotted") { SettingsWindow.shared.show(.hub) })
         }
         menu.addItem(.separator())
-        menu.addItem(item(L("menu.addBot"), "plus", "n") { [weak self] in self?.view.onAdd?() })
+        let add = item(L("menu.addBot"), "plus", "n") { [weak self] in self?.view.onAdd?() }
+        add.isEnabled = model.hubAdmin
+        menu.addItem(add)
         menu.addItem(.separator())
         menu.addItem(choices(L("theme"), "paintpalette", DockTheme.allCases, \.title, chosen: dockTheme) { [weak self] in self?.model.setTheme($0) })
         menu.addItem(choices(L("size"), "arrow.up.left.and.arrow.down.right", DockSize.allCases, \.title, chosen: dockSize) { [weak self] in self?.model.setSize($0) })

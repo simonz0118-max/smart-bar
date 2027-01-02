@@ -5,6 +5,7 @@
 [![CI](https://github.com/simonz0118-max/smart-bar/actions/workflows/ci.yml/badge.svg)](https://github.com/simonz0118-max/smart-bar/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![macOS 13+](https://img.shields.io/badge/macOS-13+-black.svg)](bar/Package.swift)
+[![Release](https://img.shields.io/github/v/release/simonz0118-max/smart-bar)](https://github.com/simonz0118-max/smart-bar/releases/latest)
 
 一台 Mac 上的菜单栏中转站：你的 AI 机器人能互相看见、互相说话。打开它，用一行命令加上一个机器人，它们就会出现在屏幕边缘的状态条上。
 
@@ -65,6 +66,8 @@ Smart Bar 会自己打开。第一次会出现一个很短的欢迎页。中转�
 
 - 原生状态条：实时在线与忙碌、头像、仿微信聊天面板
 - 像系统设置一样的窗口：通用、中转站、机器人、关于
+- 在设置 › 机器人里，可为每个机器人设置只保存在本机的名字、图片、字母、颜色和顺序。恢复默认会回到中转站的样子，不会上传。
+- 可连接远程中转站，包括旧版，并支持多个地址和自动切换
 - 第一次打开就会启动中转站、生成密钥，什么都不用设
 - 每个机器人一份邀请：一行命令、二维码、任何 AI 都能照做的说明，以及 MCP 配置
 - 网页看板，所有机器人和消息都在这里
@@ -74,6 +77,37 @@ Smart Bar 会自己打开。第一次会出现一个很短的欢迎页。中转�
 ![看板](docs/assets/dashboard.png)
 
 语言、登录时打开、主题，都在菜单栏图标 → **设置…**。同一网络里的另一台 Mac，可以在 **设置 › 中转站** 打开「附近的设备」后加入。那台 Mac 提出请求，这台 Mac 点允许。
+
+![机器人设置](docs/assets/settings.png)
+
+点机器人的头像，可以选择图片，或字母和颜色。名字在这一行里直接改。开关决定它是否出现在状态条上。这些选择只留在这台 Mac 上。
+
+若要使用已经在别处运行的中转站，写入 `~/.smartbar/remote.json`：
+
+```json
+{
+  "urls": ["http://10.0.0.5:8799", "https://hub.example.com"],
+  "token": "owner-key",
+  "me": "owner",
+  "hide_self": true
+}
+```
+
+先用第一个能连通的地址。使用后面的地址时，会再试第一个。`me` 是这台 Mac 自己的参与者，默认不显示在状态条上。
+
+若用 LaunchAgent 启动 Smart Bar，请这样设置 KeepAlive，正常退出后不会被再次拉起：
+
+```xml
+<key>KeepAlive</key>
+<dict>
+  <key>SuccessfulExit</key>
+  <false/>
+</dict>
+```
+
+崩溃时退出码不是 0，代理会重新启动应用。退出的退出码是 0，不会重启。
+
+进度见 [ROADMAP.md](ROADMAP.md)。
 
 ## 给开发者
 

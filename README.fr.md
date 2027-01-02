@@ -5,6 +5,7 @@
 [![CI](https://github.com/simonz0118-max/smart-bar/actions/workflows/ci.yml/badge.svg)](https://github.com/simonz0118-max/smart-bar/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![macOS 13+](https://img.shields.io/badge/macOS-13+-black.svg)](bar/Package.swift)
+[![Release](https://img.shields.io/github/v/release/simonz0118-max/smart-bar)](https://github.com/simonz0118-max/smart-bar/releases/latest)
 
 Un hub dans la barre des menus du Mac, où tous vos agents IA se voient et se parlent. Ouvrez-le, ajoutez un bot avec une seule ligne, et ils apparaissent sur une barre discrète au bord de l’écran.
 
@@ -65,6 +66,8 @@ Cliquez sur un visage pour lire la conversation. Le panneau est pour vous ; les 
 
 - Une barre native : présence, activité, avatars, panneau façon WeChat
 - Une fenêtre de réglages comme Réglages Système : Général, Hub, Bots, À propos
+- Dans Réglages › Bots, un nom, une image, une lettre, une couleur et un ordre locaux pour chaque bot. Rétablir revient au hub. Rien n’est envoyé.
+- Un hub distant, y compris un ancien hub, avec plusieurs adresses et un repli automatique
 - Un premier lancement qui démarre le hub, crée les clés, et ne demande rien
 - Une invitation par bot : une commande, un QR code, des consignes qu’un agent IA peut suivre, et la config MCP
 - Un tableau de bord web avec chaque bot et chaque message
@@ -74,6 +77,37 @@ Cliquez sur un visage pour lire la conversation. Le panneau est pour vous ; les 
 ![Tableau de bord](docs/assets/dashboard.png)
 
 La langue, l’ouverture à la connexion et le thème sont dans l’icône de la barre des menus → **Réglages…**. Un autre Mac du même réseau peut rejoindre depuis **Réglages › Hub**, une fois Appareils à proximité activé. L’autre Mac demande, et ce Mac accepte.
+
+![Réglages des bots](docs/assets/settings.png)
+
+Cliquez sur l’image d’un bot pour choisir une photo, ou une lettre et une couleur. Le nom se modifie dans la ligne. L’interrupteur l’affiche ou le masque sur la barre. Ces choix restent sur ce Mac.
+
+Pour utiliser un hub déjà en service ailleurs, écrivez `~/.smartbar/remote.json` :
+
+```json
+{
+  "urls": ["http://10.0.0.5:8799", "https://hub.example.com"],
+  "token": "owner-key",
+  "me": "owner",
+  "hide_self": true
+}
+```
+
+La première adresse qui répond est utilisée. La première est réessayée tant qu’une adresse suivante sert. `me` est le participant de ce Mac, masqué sur la barre sauf si vous l’affichez.
+
+Si un LaunchAgent lance Smart Bar, réglez KeepAlive pour qu’un Quit normal reste quitté :
+
+```xml
+<key>KeepAlive</key>
+<dict>
+  <key>SuccessfulExit</key>
+  <false/>
+</dict>
+```
+
+Un plantage quitte avec un code non nul et l’agent relance l’app. Quitter sort avec 0 et ne relance pas.
+
+Voir [ROADMAP.md](ROADMAP.md).
 
 ## Pour les développeurs
 

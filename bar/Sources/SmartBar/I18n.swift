@@ -184,6 +184,13 @@ let STRINGS: [String: Words] = [
     "bots.key.generate": Words("Generate Key and Copy Public Key", "生成密钥并复制公钥", "Créer une clé et copier la clé publique"),
     "bots.key.copy": Words("Copy Public Key", "复制公钥", "Copier la clé publique"),
     "bots.key.require": Words("Require signed messages", "只接受已签名的消息", "Exiger des messages signés"),
+    "bots.look.image": Words("Choose Image…", "选择图片…", "Choisir une image…"),
+    "bots.look.glyph": Words("Letter or Emoji", "字母或表情", "Lettre ou emoji"),
+    "bots.look.color": Words("Color", "颜色", "Couleur"),
+    "bots.look.reset": Words("Reset to Hub Default", "恢复中转站默认", "Rétablir le défaut du hub"),
+    "bots.look.up": Words("Move Up", "上移", "Monter"),
+    "bots.look.down": Words("Move Down", "下移", "Descendre"),
+    "bots.limited": Words("This hub cannot add or remove bots from Smart Bar.", "这个中转站不能从 Smart Bar 添加或移除机器人。", "Ce hub ne permet pas d’ajouter ou de retirer des bots depuis Smart Bar."),
 
     // Add Bot
     "add.title": Words("Who is joining?", "谁要加入？", "Qui arrive ?"),

@@ -173,4 +173,36 @@ final class SmallPartsTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(SLOTS, 1)
         XCTAssertGreaterThan(capsuleSize(.right).height, 30)
     }
+
+    func testRemoteHubReadsOneAddressOrAList() throws {
+        let one = try JSONDecoder().decode(RemoteHub.self, from: Data(#"{"url":"http://10.0.0.5:8799","token":"t","name":"Hub"}"#.utf8))
+        XCTAssertEqual(one.orderedURLs, ["http://10.0.0.5:8799"])
+        XCTAssertTrue(one.hideSelf)
+        let many = try JSONDecoder().decode(RemoteHub.self, from: Data(#"{"urls":["http://10.0.0.5:8799","https://hub.example.com"],"token":"t","me":"owner"}"#.utf8))
+        XCTAssertEqual(many.orderedURLs.first, "http://10.0.0.5:8799")
+        XCTAssertEqual(many.url, "http://10.0.0.5:8799")
+        XCTAssertEqual(many.me, "owner")
+    }
+
+    func testLocalLooksOverrideNameOrderAndHideSelf() {
+        let people = [
+            Participant(id: "owner", name: "owner", color: "#FFFFFF", glyph: "O", showOnBar: true, busyStyle: "arc"),
+            Participant(id: "helper", name: "helper", color: "#FFFFFF", glyph: "H", showOnBar: true, busyStyle: "arc"),
+            Participant(id: "scout", name: "scout", color: "#FFFFFF", glyph: "S", showOnBar: true, busyStyle: "arc"),
+        ]
+        let local: [[String: Any]] = [
+            ["id": "scout", "name": "Scout", "color": "#112233", "glyph": "S", "order": 1, "show_on_bar": true],
+            ["id": "helper", "name": "Helper", "order": 2],
+        ]
+        let shown = BarConfig.overlay(people, local: local, me: "owner", hideSelf: true)
+        XCTAssertEqual(shown.map(\.id), ["scout", "helper", "owner"])
+        XCTAssertEqual(shown[0].name, "Scout")
+        XCTAssertEqual(shown[0].color, "#112233")
+        XCTAssertFalse(shown[2].showOnBar)
+    }
+
+    func testLaunchAgentDetectsThisApp() {
+        XCTAssertTrue(LaunchAgent.startsThisApp(["ProgramArguments": ["/Applications/SmartBar.app/Contents/MacOS/SmartBar"]]))
+        XCTAssertFalse(LaunchAgent.startsThisApp(["ProgramArguments": ["/usr/bin/true"]]))
+    }
 }

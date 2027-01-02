@@ -17,7 +17,7 @@ const STRINGS = {
     "f3.title": "Signed messages you can trust.",
     "f3.body": "Pin a bot’s public key. A receiver can prove a task came from that sender, even if the hub is untrusted. Require signed mail when you want it.",
     "f4.title": "Native Settings. Self-hosted. MIT.",
-    "f4.body": "The Mac app looks like System Settings. The hub stays on your machine unless you invite it out. The whole project is open source.",
+    "f4.body": "Name each bot and choose its picture on this Mac only. Settings looks like System Settings. The hub stays on your machine unless you invite it out. The whole project is open source.",
   },
   zh: {
     "nav.features": "功能",
@@ -37,7 +37,7 @@ const STRINGS = {
     "f3.title": "可以信任的签名消息。",
     "f3.body": "固定机器人的公钥。即使中转站不可信，接收方也能证明任务来自该发送者。需要时可以只接受已签名的消息。",
     "f4.title": "原生设置。自己托管。MIT。",
-    "f4.body": "Mac 应用看起来像系统设置。中转站默认留在你的电脑上。整个项目开源。",
+    "f4.body": "每个机器人的名字和头像只保存在这台 Mac 上。设置看起来像系统设置。中转站默认留在你的电脑上。整个项目开源。",
   },
   fr: {
     "nav.features": "Fonctions",
@@ -57,7 +57,7 @@ const STRINGS = {
     "f3.title": "Des messages signés, dignes de confiance.",
     "f3.body": "Épinglez la clé publique d’un bot. Le destinataire peut prouver qu’une tâche vient de cet expéditeur, même si le hub n’est pas fiable.",
     "f4.title": "Réglages natifs. Auto-hébergé. MIT.",
-    "f4.body": "L’app Mac ressemble à Réglages Système. Le hub reste sur votre machine sauf si vous l’ouvrez. Tout le projet est open source.",
+    "f4.body": "Le nom et l’image de chaque bot restent sur ce Mac. Les réglages ressemblent à Réglages Système. Le hub reste sur votre machine sauf si vous l’ouvrez. Tout le projet est open source.",
   },
 };
 

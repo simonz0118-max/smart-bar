@@ -131,6 +131,13 @@ struct HubClient {
         return obj["version"] as? String ?? "1.0.0"
     }
 
+    /// A Smart Bar hub, an older hub that still answers /status, or nothing.
+    func probe() async -> String? {
+        if let version = await health() { return version }
+        guard (try? await object("GET", "/status")) != nil else { return nil }
+        return "legacy"
+    }
+
     private struct InviteReply: Decodable { let invite: Invite }
 
     func invite(name: String, id: String, color: String, glyph: String) async throws -> Invite {

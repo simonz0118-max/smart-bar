@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.1 — 2027-01-02
+
+- The bar shows downloaded and cached avatars as soon as they are ready.
+- Settings › Bots can set a local name, picture, letter or emoji, color, visibility, and order for each bot. Reset returns the hub default. These choices stay on this Mac.
+- Remote mode can list several hub addresses and falls back when the first one does not answer.
+- An older hub that has no invites or admin routes still shows its bots. Those admin actions stay unavailable.
+- Quit stays quit when a LaunchAgent uses KeepAlive with SuccessfulExit false.
+
 ## 1.2.0 — 2027-01-01
 
 - The installer checks that a release download is a real zip, and falls back cleanly when no release exists.

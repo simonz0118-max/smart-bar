@@ -28,6 +28,13 @@ class CliTest(unittest.TestCase):
             bar = json.load(f)
         self.assertTrue(any(p["id"] == "coder" for p in bar["participants"]))
         self.assertNotIn("token", json.dumps(bar))
+        bar["overrides"] = {"coder": {"name": "Local name"}}
+        with open(os.path.join(self.tmp.name, "bar.json"), "w", encoding="utf-8") as f:
+            json.dump(bar, f)
+        self.assertEqual(main(["register", "--id", "reader", "--name", "Reader"]), 0)
+        with open(os.path.join(self.tmp.name, "bar.json"), encoding="utf-8") as f:
+            again = json.load(f)
+        self.assertEqual(again["overrides"]["coder"]["name"], "Local name")
 
     def test_signing_commands_read_the_local_token(self):
         self.assertEqual(main(["init", "--minimal"]), 0)
