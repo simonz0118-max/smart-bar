@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.0 — 2027-01-02
+
+- With more than 10 bots, Smart compact keeps the bar on screen and puts the rest behind +N. Groups and a Quick switcher (⌘⇧Space) are optional. Classic stays available.
+- Settings › General has a Layout picker, an activity-order switch, and the Quick switcher shortcut.
+
 ## 1.2.1 — 2027-01-02
 
 - The bar shows downloaded and cached avatars as soon as they are ready.

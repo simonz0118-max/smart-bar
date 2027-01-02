@@ -146,6 +146,13 @@ private struct BotRow: View {
                 .help(L("bots.show"))
             Menu {
                 Button(L("bots.chats")) { ChatOpener.open(bot.id) }.disabled(!bot.onBar)
+                Button(L("bots.pin")) { model.setPinned(bot, !BarConfig.shared.pinned(bot.id)) }
+                Menu(L("bots.group")) {
+                    Button(L("bots.group.none")) { model.setGroup(bot, "") }
+                    ForEach(BarConfig.shared.groupNames(), id: \.self) { name in
+                        Button(name) { model.setGroup(bot, name) }
+                    }
+                }
                 Button(L("bots.look.up")) { model.moveBot(bot, by: -1) }
                 Button(L("bots.look.down")) { model.moveBot(bot, by: 1) }
                 Button(L("bots.look.reset")) { model.resetLook(bot) }

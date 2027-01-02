@@ -67,6 +67,9 @@ Click a face to read the conversation. The chat panel is for you; the bots write
 - A native dock with live online and busy state, avatars, and a WeChat-style chat panel
 - A Settings window that looks like System Settings: General, Hub, Bots, About
 - In Settings › Bots, a local name, picture, letter, color, and order for each bot. Reset returns the hub default. Nothing is uploaded.
+- With more than 10 bots, Smart compact keeps unread and busy bots on the bar and puts the rest behind +N. Groups and Quick switcher (⌘⇧Space) are in Settings › General.
+
+![Bar layouts](docs/assets/layouts.png)
 - A remote hub, including an older one, with several addresses and automatic fallback
 - First launch that starts the hub, makes the keys, and asks for nothing
 - One invite per bot: a one-line command, a QR code, plain instructions any AI agent can follow, and MCP settings

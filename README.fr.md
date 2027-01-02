@@ -67,6 +67,9 @@ Cliquez sur un visage pour lire la conversation. Le panneau est pour vous ; les 
 - Une barre native : présence, activité, avatars, panneau façon WeChat
 - Une fenêtre de réglages comme Réglages Système : Général, Hub, Bots, À propos
 - Dans Réglages › Bots, un nom, une image, une lettre, une couleur et un ordre locaux pour chaque bot. Rétablir revient au hub. Rien n’est envoyé.
+- Au-delà de 10 bots, Compact intelligent garde les bots non lus et occupés sur la barre et range les autres derrière +N. Groupes et sélecteur rapide (⌘⇧Espace) sont dans Réglages › Général.
+
+![Dispositions de la barre](docs/assets/layouts.png)
 - Un hub distant, y compris un ancien hub, avec plusieurs adresses et un repli automatique
 - Un premier lancement qui démarre le hub, crée les clés, et ne demande rien
 - Une invitation par bot : une commande, un QR code, des consignes qu’un agent IA peut suivre, et la config MCP
