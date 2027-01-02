@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct BotsPane: View {
     @EnvironmentObject private var model: AppModel
@@ -63,13 +64,15 @@ struct AddBotButton: View {
 
     var body: some View {
         Button {
-            if model.isRunning && !model.isOutdated { model.sheet = .addBot } else { model.pane = .hub }
+            if model.isRunning && model.hubAdmin && !model.isOutdated { model.sheet = .addBot } else { model.pane = .hub }
         } label: {
             Label(L("bots.add"), systemImage: "plus").fontWeight(.semibold).padding(.horizontal, 4)
         }
         .buttonStyle(.borderedProminent)
         .controlSize(.large)
         .keyboardShortcut("n")
+        .disabled(!model.hubAdmin)
+        .help(model.hubAdmin ? L("bots.add") : L("bots.limited"))
     }
 }
 
@@ -106,12 +109,23 @@ private struct BotRow: View {
         return L("offline") + " · " + L("bots.seen", f.localizedString(for: min(seen, Date()), relativeTo: Date()))
     }
 
+    @State private var draft = ""
+    @State private var pickingLook = false
+    @State private var glyph = ""
+    @State private var color = Color.orange
+
     var body: some View {
         HStack(spacing: 12) {
-            BotFace(bot: bot)
+            Button { pickingLook = true } label: { BotFace(bot: bot) }
+                .buttonStyle(.plain)
+                .help(L("bots.look.image"))
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(bot.name).fontWeight(.medium)
+                    TextField(L("add.name"), text: $draft)
+                        .textFieldStyle(.plain)
+                        .fontWeight(.medium)
+                        .accessibilityLabel(L("bots.rename"))
+                        .onSubmit { model.rename(bot, to: draft) }
                     if bot.hasKey {
                         Image(systemName: "checkmark.shield.fill")
                             .font(.system(size: 12, weight: .semibold))
@@ -126,21 +140,28 @@ private struct BotRow: View {
                     .lineLimit(1)
             }
             Spacer()
+            Toggle(L("bots.show"), isOn: Binding(get: { bot.onBar }, set: { model.setOnBar(bot, $0) }))
+                .toggleStyle(.switch)
+                .labelsHidden()
+                .help(L("bots.show"))
             Menu {
                 Button(L("bots.chats")) { ChatOpener.open(bot.id) }.disabled(!bot.onBar)
-                Divider()
-                Button(L("bots.rename"), action: rename)
-                Toggle(L("bots.show"), isOn: Binding(get: { bot.onBar }, set: { model.setOnBar(bot, $0) }))
-                Button(L("bots.reconnect")) { model.sheet = .reconnect(bot) }
-                Divider()
-                if bot.hasKey {
-                    Button(L("bots.key.copy")) { model.copyPublicKey(bot) }
-                } else {
-                    Button(L("bots.key.generate")) { model.generateKey(bot) }
+                Button(L("bots.look.up")) { model.moveBot(bot, by: -1) }
+                Button(L("bots.look.down")) { model.moveBot(bot, by: 1) }
+                Button(L("bots.look.reset")) { model.resetLook(bot) }
+                if model.hubAdmin {
+                    Divider()
+                    Button(L("bots.reconnect")) { model.sheet = .reconnect(bot) }
+                    Divider()
+                    if bot.hasKey {
+                        Button(L("bots.key.copy")) { model.copyPublicKey(bot) }
+                    } else {
+                        Button(L("bots.key.generate")) { model.generateKey(bot) }
+                    }
+                    Toggle(L("bots.key.require"), isOn: Binding(get: { bot.signedOnly }, set: { model.setSignedOnly(bot, $0) }))
+                    Divider()
+                    Button(L("bots.remove"), role: .destructive, action: remove)
                 }
-                Toggle(L("bots.key.require"), isOn: Binding(get: { bot.signedOnly }, set: { model.setSignedOnly(bot, $0) }))
-                Divider()
-                Button(L("bots.remove"), role: .destructive, action: remove)
             } label: {
                 Image(systemName: "ellipsis.circle").font(.system(size: 16)).foregroundStyle(.secondary)
             }
@@ -150,6 +171,36 @@ private struct BotRow: View {
             .accessibilityLabel(L("bots.actions", bot.name))
         }
         .padding(.vertical, 4)
+        .onAppear { draft = bot.name; glyph = bot.glyph; color = Color(nsColor: parseColor(bot.color)) }
+        .onChange(of: bot.name) { draft = $0 }
+        .popover(isPresented: $pickingLook) {
+            VStack(alignment: .leading, spacing: 12) {
+                Button(L("bots.look.image")) { pickImage() }
+                TextField(L("bots.look.glyph"), text: $glyph)
+                ColorPicker(L("bots.look.color"), selection: $color, supportsOpacity: false)
+                Button(L("save")) {
+                    model.setLookGlyph(bot, glyph: glyph, color: hex(color))
+                    pickingLook = false
+                }
+                Button(L("bots.look.reset")) { model.resetLook(bot); pickingLook = false }
+            }
+            .padding(16)
+            .frame(width: 240)
+        }
         .animation(.easeInOut(duration: 0.25), value: bot)
+    }
+
+    private func pickImage() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.png, .jpeg, .gif, .webP, .heic]
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        model.setLookAvatar(bot, file: url)
+        pickingLook = false
+    }
+
+    private func hex(_ color: Color) -> String {
+        let ns = NSColor(color).usingColorSpace(.sRGB) ?? .orange
+        return String(format: "#%02X%02X%02X", Int(ns.redComponent * 255), Int(ns.greenComponent * 255), Int(ns.blueComponent * 255))
     }
 }

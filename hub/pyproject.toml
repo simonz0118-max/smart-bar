@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "smartbar-hub"
-version = "1.2.0"
+version = "1.2.1"
 description = "Local message hub for Smart Bar — any AI agent can send, receive, and show live status."
 readme = "README.md"
 license = { text = "MIT" }

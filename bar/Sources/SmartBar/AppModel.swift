@@ -64,6 +64,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var asking: Asking?
     @Published private(set) var isUpdating = false
     @Published private(set) var pictures = 0
+    /// False for an older hub that has no invites, pairing, or admin routes.
+    @Published private(set) var hubAdmin = true
 
     @Published var pane = Pane.bots
     @Published var sheet: Sheet?
@@ -151,12 +153,25 @@ final class AppModel: ObservableObject {
         BarConfig.shared.reload()
         let asked = remote
         Task { @MainActor in
-            let answer: Result<[String: Any], Error>
+            if BarConfig.shared.preferHubIfDue() { /* try the preferred address again */ }
+            var answer: Result<[String: Any], Error>
             do { answer = .success(try await HubClient.current.object("GET", "/status")) } catch { answer = .failure(error) }
+            if case .failure = answer, remote != nil {
+                while BarConfig.shared.failoverHub() {
+                    do {
+                        answer = .success(try await HubClient.current.object("GET", "/status"))
+                        break
+                    } catch { answer = .failure(error) }
+                }
+            }
             isAsking = false
             guard asked == remote else { return refresh() } // the person chose another hub in the meantime
             switch answer {
             case .success(let status):
+                BarConfig.shared.noteHubAnswered()
+                let modern = await HubClient.current.health() != nil
+                BarConfig.shared.markHub(modern: modern || remote == nil)
+                set(\.hubAdmin, BarConfig.shared.modernHub)
                 accept(status)
             case .failure(HubError.notAllowed):
                 // Right after a fresh start the key file may be a moment behind, so look twice.
@@ -176,7 +191,8 @@ final class AppModel: ObservableObject {
         BarConfig.shared.apply(status: status)
         let agents = status["agents"] as? [String: [String: Any]] ?? [:]
         let now = BarConfig.shared.participants.compactMap { p -> Bot? in
-            guard let a = agents[p.id], a["role"] as? String != "operator" else { return nil }
+            guard let a = agents[p.id] else { return nil }
+            if remote == nil, a["role"] as? String == "operator" { return nil }
             return Bot(
                 id: p.id, name: p.name, color: p.color, glyph: BarConfig.shared.glyph(p.id),
                 online: a["online"] as? Bool ?? false, busy: a["busy"] as? Bool ?? false,
@@ -369,7 +385,7 @@ final class AppModel: ObservableObject {
         while url.hasSuffix("/") { url.removeLast() }
         if !url.contains("://") { url = (HubClient.isNearby(url.components(separatedBy: ":")[0]) ? "http://" : "https://") + url }
         let client = HubClient(base: url, token: key.trimmingCharacters(in: .whitespacesAndNewlines))
-        guard await client.health() != nil else { return L("hub.badAddress") }
+        guard await client.probe() != nil else { return L("hub.badAddress") }
         guard let status = try? await client.object("GET", "/status") else { return L("hub.badKey") }
         let hub: HubInfo? = Self.decode(status["hub"])
         let name = hub?.name ?? ""
@@ -389,11 +405,40 @@ final class AppModel: ObservableObject {
     func rename(_ bot: Bot, to name: String) {
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty, clean != bot.name else { return }
-        change { _ = try await $0.send("POST", "/admin/participants", ["id": bot.id, "name": clean, "glyph": String(clean.prefix(1)).uppercased()]) }
+        BarConfig.shared.setLook(bot.id, ["name": clean])
+        refresh()
     }
 
     func setOnBar(_ bot: Bot, _ on: Bool) {
-        change { _ = try await $0.send("POST", "/admin/participants", ["id": bot.id, "show_on_bar": on]) }
+        BarConfig.shared.setLook(bot.id, ["show_on_bar": on])
+        refresh()
+    }
+
+    func setLookGlyph(_ bot: Bot, glyph: String, color: String) {
+        BarConfig.shared.clearAvatar(bot.id)
+        BarConfig.shared.setLook(bot.id, ["glyph": glyph, "color": color])
+        pictures += 1
+        onLook?()
+        refresh()
+    }
+
+    func setLookAvatar(_ bot: Bot, file: URL) {
+        guard BarConfig.shared.saveAvatar(bot.id, from: file) else { return }
+        pictures += 1
+        onLook?()
+        refresh()
+    }
+
+    func resetLook(_ bot: Bot) {
+        BarConfig.shared.resetLook(bot.id)
+        pictures += 1
+        onLook?()
+        refresh()
+    }
+
+    func moveBot(_ bot: Bot, by delta: Int) {
+        BarConfig.shared.moveLook(bot.id, by: delta, among: bots.map(\.id))
+        refresh()
     }
 
     func setSignedOnly(_ bot: Bot, _ on: Bool) {

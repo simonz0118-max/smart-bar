@@ -25,7 +25,7 @@ final class AvatarStore {
         }
     }
 
-    func image(_ id: String) -> NSImage? { images[id] }
+    func image(_ id: String) -> NSImage? { BarConfig.shared.localAvatar(id) ?? images[id] }
 
     /// Download what is new according to a /status answer. `changed` runs on the main thread after each change.
     func sync(_ agents: [String: [String: Any]], client: HubClient, changed: @escaping () -> Void) {

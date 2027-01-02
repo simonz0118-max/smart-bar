@@ -335,6 +335,10 @@ def write_bar_config(cfg: dict) -> None:
             if not p.get("viewer")
         ],
     }
+    # Local display overrides belong to the Mac app. Rewriting the hub list must not erase them.
+    previous = load_json(bar_config_path(), {})
+    if isinstance(previous, dict) and isinstance(previous.get("overrides"), dict):
+        bar["overrides"] = previous["overrides"]
     save_json(bar_config_path(), bar, 0o644)
 
 

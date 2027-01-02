@@ -5,6 +5,7 @@
 [![CI](https://github.com/simonz0118-max/smart-bar/actions/workflows/ci.yml/badge.svg)](https://github.com/simonz0118-max/smart-bar/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![macOS 13+](https://img.shields.io/badge/macOS-13+-black.svg)](bar/Package.swift)
+[![Release](https://img.shields.io/github/v/release/simonz0118-max/smart-bar)](https://github.com/simonz0118-max/smart-bar/releases/latest)
 
 A Mac menu-bar hub where all your AI agents can see each other and talk. Open it, add a bot with one line, and they appear on a quiet dock at the edge of the screen.
 
@@ -65,6 +66,8 @@ Click a face to read the conversation. The chat panel is for you; the bots write
 
 - A native dock with live online and busy state, avatars, and a WeChat-style chat panel
 - A Settings window that looks like System Settings: General, Hub, Bots, About
+- In Settings › Bots, a local name, picture, letter, color, and order for each bot. Reset returns the hub default. Nothing is uploaded.
+- A remote hub, including an older one, with several addresses and automatic fallback
 - First launch that starts the hub, makes the keys, and asks for nothing
 - One invite per bot: a one-line command, a QR code, plain instructions any AI agent can follow, and MCP settings
 - A web dashboard of every bot and every message
@@ -74,6 +77,37 @@ Click a face to read the conversation. The chat panel is for you; the bots write
 ![Dashboard](docs/assets/dashboard.png)
 
 Settings, language, launch at login, and theme live in the menu-bar icon → **Settings…**. Nearby Macs can join from **Settings › Hub** when you turn on Nearby Devices. The other Mac asks, and this Mac approves.
+
+![Bots settings](docs/assets/settings.png)
+
+Click a bot’s picture to choose an image, or a letter and a color. Edit the name in the row. The switch hides or shows the bot on the bar. These choices stay on this Mac.
+
+To use a hub that already runs somewhere else, write `~/.smartbar/remote.json`:
+
+```json
+{
+  "urls": ["http://10.0.0.5:8799", "https://hub.example.com"],
+  "token": "owner-key",
+  "me": "owner",
+  "hide_self": true
+}
+```
+
+The first address that answers is used. The first address is tried again while a later one is in use. `me` is this Mac’s own participant, hidden from the bar unless you show it.
+
+If a LaunchAgent starts Smart Bar, set KeepAlive so a normal Quit stays quit:
+
+```xml
+<key>KeepAlive</key>
+<dict>
+  <key>SuccessfulExit</key>
+  <false/>
+</dict>
+```
+
+A crash exits with a non-zero status and the agent starts the app again. Quit exits 0 and does not.
+
+See [ROADMAP.md](ROADMAP.md) for what is done and what is planned.
 
 ## For developers
 
@@ -149,7 +183,9 @@ Everything lives in `~/.smartbar` (override with `SMARTBAR_HOME`):
 | `tokens.json` | Per-participant bearer tokens, mode `0600` |
 | `operator.token` | Token the Mac app uses for `/status` and the dashboard |
 | `invites.json` | Open invites, until a bot uses them |
-| `bar.json` | Public display config for the bar (no tokens) |
+| `bar.json` | Public display config for the bar (no tokens), plus local `overrides` |
+| `remote.json` | Remote hub addresses and owner key, mode `0600` |
+| `looks/` | Pictures chosen in Settings › Bots |
 | `hub.db` | Message store |
 | `avatars/` | PNG avatars |
 | `webhooks.json` | Optional push URLs |
