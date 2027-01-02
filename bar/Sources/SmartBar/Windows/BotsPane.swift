@@ -124,6 +124,7 @@ private struct BotRow: View {
                     TextField(L("add.name"), text: $draft)
                         .textFieldStyle(.plain)
                         .fontWeight(.medium)
+                        .accessibilityLabel(L("bots.rename"))
                         .onSubmit { model.rename(bot, to: draft) }
                     if bot.hasKey {
                         Image(systemName: "checkmark.shield.fill")
