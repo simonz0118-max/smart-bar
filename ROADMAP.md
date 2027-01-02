@@ -7,6 +7,7 @@
 - Signed messages, invites, nearby pairing, and MCP
 - Local names, pictures, and order for each bot, stored only on this Mac
 - Remote hubs with several addresses and fallback
+- Smart compact, groups, and a Quick switcher for 20 to 30 bots
 - English, 简体中文, and Français
 
 ## In progress

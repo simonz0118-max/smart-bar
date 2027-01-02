@@ -201,6 +201,22 @@ final class SmallPartsTests: XCTestCase {
         XCTAssertFalse(shown[2].showOnBar)
     }
 
+    func testManyBotsStayOnScreen() {
+        for count in [25, 30] {
+            let bots = (0..<count).map { BarBot(id: "bot\($0)", unread: $0 == 0 ? 2 : 0, busy: false, online: $0 < 3, pinned: false, group: "") }
+            for layout in [BarLayout.automatic, .compact, .groups] {
+                let slots = BarSlots.visible(bots, layout: layout, expandedGroup: nil, byActivity: true, screen: 900)
+                XCTAssertLessThanOrEqual(BarSlots.barHeight(slots: slots.count), 900, "\(layout) \(count)")
+                XCTAssertFalse(slots.isEmpty)
+            }
+            let classic = BarSlots.visible(bots, layout: .classic, expandedGroup: nil, byActivity: false, screen: 900)
+            XCTAssertEqual(classic.count, count)
+        }
+        let ten = (0..<10).map { BarBot(id: "b\($0)", unread: 0, busy: false, online: true, pinned: false, group: "") }
+        XCTAssertEqual(BarSlots.resolved(.automatic, count: 10), .classic)
+        XCTAssertEqual(BarSlots.visible(ten, layout: .automatic, expandedGroup: nil, byActivity: false).count, 10)
+    }
+
     func testLaunchAgentDetectsThisApp() {
         XCTAssertTrue(LaunchAgent.startsThisApp(["ProgramArguments": ["/Applications/SmartBar.app/Contents/MacOS/SmartBar"]]))
         XCTAssertFalse(LaunchAgent.startsThisApp(["ProgramArguments": ["/usr/bin/true"]]))

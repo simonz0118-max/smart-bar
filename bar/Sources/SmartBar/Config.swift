@@ -145,6 +145,18 @@ final class BarConfig {
     }
 
     func look(_ id: String) -> [String: Any] { overrides()[id] ?? [:] }
+    func pinned(_ id: String) -> Bool { look(id)["pinned"] as? Bool ?? false }
+    func group(of id: String) -> String { look(id)["group"] as? String ?? "" }
+    func groupNames() -> [String] { barFile()["groups"] as? [String] ?? [] }
+    func addGroup(_ name: String) {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        var file = barFile()
+        var names = groupNames()
+        if !names.contains(clean) { names.append(clean) }
+        file["groups"] = names
+        writeBar(file)
+    }
 
     func hasLook(_ id: String) -> Bool { !(overrides()[id] ?? [:]).isEmpty }
 

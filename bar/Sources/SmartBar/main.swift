@@ -4,10 +4,21 @@ import CoreImage
 
 // Smart Bar · 可拖动、可贴边的悬浮 dock · v11 默认经典主题
 let DIR = BarConfig.shared.supportDir
-var AGENTS: [String] { BarConfig.shared.barIds }
-func displayName(_ a: String) -> String { BarConfig.shared.displayName(a) }
+var barSlots: [String]?
+var AGENTS: [String] { barSlots ?? BarConfig.shared.barIds }
+func displayName(_ a: String) -> String {
+    if a == BarSlots.more { return "+\(moreHidden)" }
+    if a.hasPrefix(BarSlots.groupPrefix) { return BarSlots.groupName(a) }
+    return BarConfig.shared.displayName(a)
+}
 func agentColor(_ a: String) -> NSColor { BarConfig.shared.color(a) }
-func agentGlyph(_ a: String) -> String { BarConfig.shared.glyph(a) }
+func agentGlyph(_ a: String) -> String {
+    if a == BarSlots.more { return "+" }
+    if a.hasPrefix(BarSlots.groupPrefix) { return "▸" }
+    return BarConfig.shared.glyph(a)
+}
+var moreHidden = 0
+var expandedGroup: String?
 func busyStyle(_ a: String) -> String { BarConfig.shared.busyStyle(a) }
 
 struct Agent: Equatable { var busy = false; var online = false; var unread = 0; var detail = ""; var lastSeen = "" }
@@ -2553,7 +2564,38 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateLifeTimer()
         greet()
         pushAvatars()
+        refreshSlots()
+        QuickSwitcher.shared.start()
         LaunchAgent.allowQuitToStick()
+    }
+
+    func refreshSlots() {
+        let bots = BarConfig.shared.barIds.map { id -> BarBot in
+            let agent = view?.agents[id]
+            return BarBot(id: id, unread: agent?.unread ?? 0, busy: agent?.busy ?? false, online: agent?.online ?? false,
+                          pinned: BarConfig.shared.pinned(id), group: BarConfig.shared.group(of: id))
+        }
+        let screen = NSScreen.screens.first(where: { $0.frame.contains(placement.center) })?.visibleFrame.height ?? 900
+        let next = BarSlots.visible(bots, layout: model.layout, expandedGroup: expandedGroup, byActivity: model.activityOrder, screen: screen)
+        moreHidden = max(0, BarConfig.shared.barIds.count - next.filter { !BarSlots.isFolder($0) }.count)
+        if barSlots != next {
+            barSlots = next
+            if view != nil, !isDragging { reposition() }
+        }
+    }
+
+    func openBarItem(_ id: String) {
+        if id == BarSlots.more {
+            let shown = Set((barSlots ?? []).filter { !BarSlots.isFolder($0) })
+            FolderPanel.shared.show(title: L("layout.more"), ids: BarConfig.shared.barIds.filter { !shown.contains($0) }, from: panel)
+        } else if id.hasPrefix(BarSlots.groupPrefix) {
+            let name = BarSlots.groupName(id)
+            expandedGroup = expandedGroup == name ? nil : name
+            refreshSlots()
+            FolderPanel.shared.show(title: name, ids: BarConfig.shared.barIds.filter { BarConfig.shared.group(of: $0) == name }, from: panel)
+        } else {
+            showChat(id)
+        }
     }
 
     /// Someone who already has bots knows the app. Everyone else gets the welcome.
@@ -2681,7 +2723,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved]) { [weak self] _ in self?.view.updateIslandHoverFromMouse() }
         NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved]) { [weak self] e in self?.view.updateIslandHoverFromMouse(); return e }
         view = DockView(frame: NSRect(x: 0, y: 0, width: WIN_SIZE, height: WIN_SIZE))
-        view.onClick = { [weak self] a in self?.showChat(a) }
+        view.onClick = { [weak self] a in self?.openBarItem(a) }
         view.onAdd = {
             let model = AppModel.shared
             SettingsWindow.shared.show(.bots, sheet: model.isRunning && model.hubAdmin ? .addBot : nil)
@@ -2774,6 +2816,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             )
         }
         view.agents = now
+        refreshSlots()
         let people = BarConfig.shared.participants
         if people != shownPeople && !isDragging {
             let sameBots = shownPeople.filter(\.showOnBar).map(\.id) == AGENTS
@@ -2914,6 +2957,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func appearanceChanged() {
+        refreshSlots()
         pushAvatars()
         view.fxKey = ""
         NSApp.mainMenu = makeMainMenu()

@@ -32,6 +32,22 @@ struct GeneralPane: View {
                 .pickerStyle(.segmented)
                 Toggle(L("showNames"), isOn: Binding(get: { model.names }, set: model.setNames))
             }
+            Section(L("layout")) {
+                Picker(L("layout"), selection: Binding(get: { model.layout }, set: model.setLayout)) {
+                    ForEach(BarLayout.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                Text(L("layout.note")).font(.subheadline).foregroundStyle(.secondary)
+                Toggle(L("layout.activity"), isOn: Binding(get: { model.activityOrder }, set: model.setActivityOrder))
+                Toggle(L("switcher"), isOn: Binding(get: { model.switcherOn }, set: model.setSwitcher))
+                if model.switcherOn {
+                    Picker(L("switcher.hotkey"), selection: Binding(get: { model.switcherHotkey }, set: model.setSwitcherHotkey)) {
+                        Text("⌘⇧Space").tag("cmd-shift-space")
+                        Text("⌘⇧K").tag("cmd-shift-k")
+                        Text("⌘⌥Space").tag("cmd-option-space")
+                    }
+                    Text(L("switcher.note")).font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
         }
         .formStyle(.grouped)
     }

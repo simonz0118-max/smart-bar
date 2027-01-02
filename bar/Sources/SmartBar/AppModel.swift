@@ -74,6 +74,10 @@ final class AppModel: ObservableObject {
     @Published private(set) var theme = DockTheme.classic
     @Published private(set) var size = DockSize.medium
     @Published private(set) var names = true
+    @Published private(set) var layout = BarLayout.automatic
+    @Published private(set) var activityOrder = false
+    @Published private(set) var switcherOn = true
+    @Published private(set) var switcherHotkey = "cmd-shift-space"
     @Published private(set) var opensAtLogin = false
     @Published var loginProblem: String?
 
@@ -480,6 +484,10 @@ final class AppModel: ObservableObject {
         set(\.theme, DockTheme(rawValue: defaults.string(forKey: "theme") ?? "") ?? .classic)
         set(\.size, DockSize(rawValue: defaults.string(forKey: "size") ?? "") ?? .medium)
         set(\.names, defaults.object(forKey: "showNames") == nil ? true : defaults.bool(forKey: "showNames"))
+        set(\.layout, BarLayout(rawValue: defaults.string(forKey: "layout") ?? "") ?? .automatic)
+        set(\.activityOrder, defaults.bool(forKey: "activityOrder"))
+        set(\.switcherOn, defaults.object(forKey: "switcherOn") == nil ? true : defaults.bool(forKey: "switcherOn"))
+        set(\.switcherHotkey, defaults.string(forKey: "switcherHotkey") ?? "cmd-shift-space")
         dockTheme = theme
         dockSize = size
         showNames = names
@@ -495,6 +503,20 @@ final class AppModel: ObservableObject {
     func setTheme(_ value: DockTheme) { prefer("theme", value.rawValue) }
     func setSize(_ value: DockSize) { prefer("size", value.rawValue) }
     func setNames(_ value: Bool) { prefer("showNames", value) }
+    func setLayout(_ value: BarLayout) { prefer("layout", value.rawValue) }
+    func setActivityOrder(_ value: Bool) { prefer("activityOrder", value) }
+    func setSwitcher(_ value: Bool) { prefer("switcherOn", value) }
+    func setSwitcherHotkey(_ value: String) { prefer("switcherHotkey", value) }
+
+    func setPinned(_ bot: Bot, _ on: Bool) {
+        BarConfig.shared.setLook(bot.id, ["pinned": on])
+        refresh()
+    }
+
+    func setGroup(_ bot: Bot, _ group: String) {
+        BarConfig.shared.setLook(bot.id, ["group": group])
+        refresh()
+    }
 
     func setOpensAtLogin(_ on: Bool) {
         loginProblem = nil
