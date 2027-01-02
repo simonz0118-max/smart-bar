@@ -1,8 +1,8 @@
 # brew tap simonz0118-max/smart-bar https://github.com/simonz0118-max/smart-bar
 # brew install --cask simonz0118-max/smart-bar/smart-bar
 cask "smart-bar" do
-  version "1.1.0"
-  sha256 "c5d80c3c36bac9ccfa2e3c86619e94c98bb29713b68a2a562edfc35e14fd8814"
+  version "1.2.0"
+  sha256 "2a4919660895adc234cfb5fa0b029c2987d2468e28fd2ef4aba89053cd28738b"
 
   url "https://github.com/simonz0118-max/smart-bar/releases/download/v#{version}/SmartBar.app.zip"
   name "Smart Bar"
